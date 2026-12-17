@@ -1,6 +1,8 @@
+import { normalizeMediaUrl } from "@/lib/embed";
+
 /** 유튜브 oEmbed로 제목을 가져옵니다. API 키가 필요 없습니다. */
 export async function fetchYouTubeTitle(pageUrl: string, signal?: AbortSignal) {
-  const endpoint = `https://www.youtube.com/oembed?url=${encodeURIComponent(pageUrl.trim())}&format=json`;
+  const endpoint = `https://www.youtube.com/oembed?url=${encodeURIComponent(normalizeMediaUrl(pageUrl))}&format=json`;
   const response = await fetch(endpoint, { signal });
   if (!response.ok) throw new Error("missing");
   const data: unknown = await response.json();
@@ -14,7 +16,7 @@ export async function fetchYouTubeTitle(pageUrl: string, signal?: AbortSignal) {
 
 export function isYouTubeUrl(input: string) {
   try {
-    const url = new URL(input.trim());
+    const url = new URL(normalizeMediaUrl(input));
     if (url.protocol !== "https:" && url.protocol !== "http:") return false;
     const host = url.hostname.replace(/^www\./, "");
     return (
@@ -31,12 +33,12 @@ export function isYouTubeUrl(input: string) {
 
 export function youtubeVideoId(input: string) {
   if (!isYouTubeUrl(input)) return "";
-  const url = new URL(input.trim());
+  const url = new URL(normalizeMediaUrl(input));
   const host = url.hostname.replace(/^www\./, "");
   if (host === "youtu.be") return url.pathname.split("/").filter(Boolean)[0] ?? "";
   const fromQuery = url.searchParams.get("v");
   if (fromQuery) return fromQuery;
-  const matched = url.pathname.match(/\/(?:embed|shorts|live)\/([\w-]{6,})/);
+  const matched = url.pathname.match(/\/(?:embed|shorts|live|v|e)\/([\w-]{6,})/);
   return matched?.[1] ?? "";
 }
 
@@ -49,7 +51,7 @@ export async function resolveYouTubeThumb(pageUrl: string, signal?: AbortSignal)
   if (await imageIsLarge(max)) return max;
   if (signal?.aborted) return "";
   try {
-    const endpoint = `https://www.youtube.com/oembed?url=${encodeURIComponent(pageUrl.trim())}&format=json`;
+    const endpoint = `https://www.youtube.com/oembed?url=${encodeURIComponent(normalizeMediaUrl(pageUrl))}&format=json`;
     const response = await fetch(endpoint, { signal });
     if (response.ok) {
       const data: unknown = await response.json();

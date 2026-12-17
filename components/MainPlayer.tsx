@@ -43,9 +43,9 @@ export function MainPlayer({ settings }: { settings: SiteSettings }) {
       <div className="mb-3 flex items-center justify-between gap-3">
         <div>
           <p className="text-[11px] tracking-[0.28em] text-[#8a8a8a]">{modeLabel(featured.mode, t.player)}</p>
-          {isPlaceholderTitle(featured.title) ? null : (
-            <p className="mt-1 line-clamp-2 text-sm leading-5">{featured.title}</p>
-          )}
+          {displayTitle(featured.title) ? (
+            <p className="mt-1 line-clamp-2 text-sm leading-5">{displayTitle(featured.title)}</p>
+          ) : null}
         </div>
         {swapped ? (
           <button
@@ -94,10 +94,21 @@ export function MainPlayer({ settings }: { settings: SiteSettings }) {
   );
 }
 
+function displayTitle(title: string) {
+  const value = title.trim();
+  if (!value || isPlaceholderTitle(value) || looksLikeAddress(value)) return "";
+  return value;
+}
+
+function looksLikeAddress(value: string) {
+  return /^https?:\/\//i.test(value) || /(?:youtube\.com|youtu\.be|music\.youtube\.com)/i.test(value);
+}
+
 function slotLabel(slot: VideoSlot, player: { mainFallback: string; subFallback: string }) {
   const title = slot.title.trim();
-  if (title && !isPlaceholderTitle(title)) return title;
-  return slot.id === "main" ? player.mainFallback : title || player.subFallback;
+  if (title && !isPlaceholderTitle(title) && !looksLikeAddress(title)) return title;
+  if (slot.id === "main") return player.mainFallback;
+  return title && !looksLikeAddress(title) ? title : player.subFallback;
 }
 
 function primeMuted(node: HTMLVideoElement | null) {
@@ -193,7 +204,7 @@ function LinkStage({
   if (target.kind === "file") {
     return <MediaStage kind="file" src={target.src} title={t.player.videoTitle} />;
   }
-  return <MediaStage kind="youtube" src={autoplaySrc(target.src)} title={t.player.videoTitle} />;
+  return <MediaStage kind="youtube" src={target.src} title={t.player.videoTitle} />;
 }
 
 function SoopStage({ url, frameRef }: { url: string; frameRef: RefObject<HTMLIFrameElement | null> }) {
@@ -231,20 +242,21 @@ function EmbedFrame({
   frameRef: RefObject<HTMLIFrameElement | null>;
 }) {
   return (
-    <div className="aspect-video w-full">
+    <div className="relative aspect-video w-full">
       <iframe
         ref={frameRef}
         title={title}
         src={src}
-        className="h-full w-full"
-        allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+        className="absolute inset-0 h-full w-full border-0"
+        referrerPolicy="strict-origin-when-cross-origin"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
         allowFullScreen
       />
     </div>
   );
 }
 
-function autoplaySrc(src: string) {
+function autoplaySrc(src: string, chromeless: boolean) {
   try {
     const url = new URL(src);
     const id = url.pathname.match(/\/embed\/([\w-]{6,})/)?.[1];
@@ -257,9 +269,9 @@ function autoplaySrc(src: string) {
     url.searchParams.set("playsinline", "1");
     url.searchParams.set("enablejsapi", "1");
     url.searchParams.set("rel", "0");
-    url.searchParams.set("controls", "0");
-    url.searchParams.set("fs", "0");
     url.searchParams.set("iv_load_policy", "3");
+    url.searchParams.set("controls", chromeless ? "0" : "1");
+    url.searchParams.set("fs", chromeless ? "0" : "1");
     return url.toString();
   } catch {
     return src;
@@ -279,7 +291,18 @@ function MediaStage({ kind, src, title }: { kind: "file" | "youtube"; src: strin
   const videoRef = useRef<HTMLVideoElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [full, setFull] = useState(false);
-  const play = usePlayback(kind, src, videoRef, frameRef);
+  const [chromeless, setChromeless] = useState(false);
+  const frameSrc = kind === "youtube" ? autoplaySrc(src, chromeless) : src;
+  const play = usePlayback(kind, frameSrc, videoRef, frameRef);
+
+  useEffect(() => {
+    if (kind !== "youtube") return;
+    const media = window.matchMedia("(min-width: 640px)");
+    const sync = () => setChromeless(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, [kind]);
 
   useEffect(() => {
     const sync = () => setFull(document.fullscreenElement === shellRef.current);
@@ -296,7 +319,7 @@ function MediaStage({ kind, src, title }: { kind: "file" | "youtube"; src: strin
 
   return (
     <div ref={shellRef} className={full ? "flex h-full flex-col bg-black" : "bg-black"}>
-      <div className={full ? "min-h-0 flex-1" : "aspect-video w-full"}>
+      <div className={full ? "relative min-h-0 flex-1" : "relative aspect-video w-full"}>
         {kind === "file" ? (
           <video
             key={src}
@@ -308,21 +331,24 @@ function MediaStage({ kind, src, title }: { kind: "file" | "youtube"; src: strin
             autoPlay
             loop
             playsInline
-            className="h-full w-full bg-black"
+            className="absolute inset-0 h-full w-full bg-black"
           />
         ) : (
           <iframe
-            key={src}
+            key={frameSrc}
             ref={frameRef}
             title={title}
-            src={src}
-            className="h-full w-full"
-            allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+            src={frameSrc}
+            className="absolute inset-0 h-full w-full border-0"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+            allowFullScreen
             onLoad={() => listenYouTube(frameRef.current)}
           />
         )}
       </div>
       <PlaybackBar
+        className={kind === "file" || chromeless ? "" : "hidden"}
         play={play}
         full={full}
         onToggle={() => togglePlayback(kind, videoRef.current, frameRef.current, play.paused)}
@@ -335,6 +361,7 @@ function MediaStage({ kind, src, title }: { kind: "file" | "youtube"; src: strin
 }
 
 function PlaybackBar({
+  className = "",
   play,
   full,
   onToggle,
@@ -342,6 +369,7 @@ function PlaybackBar({
   onVolume,
   onFullscreen,
 }: {
+  className?: string;
   play: PlayState;
   full: boolean;
   onToggle: () => void;
@@ -354,7 +382,7 @@ function PlaybackBar({
   const held = useRef(1);
   if (!quiet && play.volume > 0) held.current = play.volume;
   return (
-    <div className="flex items-center gap-3 bg-[#111111] px-3 py-2 text-[11px] text-white">
+    <div className={`flex items-center gap-3 bg-[#111111] px-3 py-2 text-[11px] text-white ${className}`}>
       <button type="button" onClick={onToggle} className="inline-flex h-7 w-7 shrink-0 items-center justify-center" aria-label={play.paused ? t.player.play : t.player.pause}>
         {play.paused ? <PlayIcon /> : <PauseIcon />}
       </button>

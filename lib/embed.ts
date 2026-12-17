@@ -7,8 +7,21 @@ export type EmbedTarget = {
 };
 
 /** 유튜브·파일 주소·SOOP 시청 주소를 재생 가능한 주소로 바꿉니다. */
+export function normalizeMediaUrl(input: string) {
+  const trimmed = input.trim();
+  const found = trimmed.match(/https?:\/\/[^\s]+/i);
+  let value = (found ? found[0] : trimmed).replace(/[)\].,>'"]+$/g, "");
+  if (
+    !/^https?:\/\//i.test(value) &&
+    /^(?:www\.|m\.)?(?:youtube\.com|youtu\.be|music\.youtube\.com|youtube-nocookie\.com)\//i.test(value)
+  ) {
+    value = `https://${value}`;
+  }
+  return value;
+}
+
 export function resolveEmbed(input: string): EmbedTarget | null {
-  const raw = input.trim();
+  const raw = normalizeMediaUrl(input);
   if (!raw) return null;
 
   let url: URL;
@@ -36,17 +49,21 @@ function toYouTubeEmbed(url: URL) {
   const host = url.hostname.replace(/^www\./, "");
   if (host === "youtu.be") {
     const id = url.pathname.split("/").filter(Boolean)[0];
-    return id ? `https://www.youtube.com/embed/${id}` : null;
+    return id ? embedUrl(id) : null;
   }
-  if (host !== "youtube.com" && host !== "m.youtube.com" && host !== "youtube-nocookie.com") {
+  if (host !== "youtube.com" && host !== "m.youtube.com" && host !== "music.youtube.com" && host !== "youtube-nocookie.com") {
     return null;
   }
   if (url.pathname === "/watch") {
     const id = url.searchParams.get("v");
-    return id ? `https://www.youtube.com/embed/${id}` : null;
+    return id ? embedUrl(id) : null;
   }
-  const matched = url.pathname.match(/^\/(?:embed|shorts|live)\/([\w-]{6,})/);
-  return matched ? `https://www.youtube.com/embed/${matched[1]}` : null;
+  const matched = url.pathname.match(/^\/(?:embed|shorts|live|v|e)\/([\w-]{6,})/);
+  return matched ? embedUrl(matched[1]) : null;
+}
+
+function embedUrl(id: string) {
+  return `https://www.youtube.com/embed/${id}`;
 }
 
 function toSoopEmbed(url: URL): EmbedTarget | null {
