@@ -208,6 +208,7 @@ export type Copy = {
     mainFallback: string;
     subFallback: string;
     emptyAd: string;
+    missingFile: string;
     play: string;
     pause: string;
     seek: string;

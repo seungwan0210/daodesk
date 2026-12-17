@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useLocale } from "@/components/useLocale";
-import { VideoThumb } from "@/components/VideoThumb";
+import { useVideoThumb, VideoThumb } from "@/components/VideoThumb";
 import { resolveEmbed } from "@/lib/embed";
 import { loadVideoFile } from "@/lib/media-store";
 import type { PlayerMode, SiteSettings, VideoSlot } from "@/lib/site-settings";
@@ -166,31 +166,23 @@ function SlotStage({
     return <MediaStage kind="file" src={fileUrl} title={slotLabel(slot, t.player)} />;
   }
   if (slot.mode === "ad") {
+    if (slot.useUpload) return <EmptyStage text={t.player.missingFile} />;
     return slot.thumbnail.trim() ? (
       <VideoThumb custom={slot.thumbnail} pageUrl="" alt={slotLabel(slot, t.player)} />
     ) : (
       <EmptyStage text={t.player.emptyAd} />
     );
   }
-  return (
-    <LinkStage
-      url={slot.videoUrl}
-      thumbnail={slot.thumbnail}
-      frameRef={frameRef}
-      emptyText={t.player.emptyVideo}
-    />
-  );
+  return <LinkStage url={slot.videoUrl} thumbnail={slot.thumbnail} emptyText={t.player.emptyVideo} />;
 }
 
 function LinkStage({
   url,
   thumbnail,
-  frameRef,
   emptyText,
 }: {
   url: string;
   thumbnail: string;
-  frameRef: RefObject<HTMLIFrameElement | null>;
   emptyText: string;
 }) {
   const { t } = useLocale();
@@ -204,7 +196,72 @@ function LinkStage({
   if (target.kind === "file") {
     return <MediaStage kind="file" src={target.src} title={t.player.videoTitle} />;
   }
-  return <MediaStage kind="youtube" src={target.src} title={t.player.videoTitle} />;
+  return <YouTubeStage embedSrc={target.src} pageUrl={url} thumbnail={thumbnail} title={t.player.videoTitle} />;
+}
+
+function YouTubeStage({
+  embedSrc,
+  pageUrl,
+  thumbnail,
+  title,
+}: {
+  embedSrc: string;
+  pageUrl: string;
+  thumbnail: string;
+  title: string;
+}) {
+  const poster = useVideoThumb(thumbnail, pageUrl);
+  const [started, setStarted] = useState(false);
+  const [wide, setWide] = useState(false);
+
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 640px)");
+    const sync = () => setWide(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+
+  const showFrame = started || wide;
+  return (
+    <div className="relative aspect-video w-full bg-black">
+      {showFrame ? (
+        <iframe
+          title={title}
+          src={playbackSrc(embedSrc)}
+          className="absolute inset-0 h-full w-full border-0"
+          referrerPolicy="strict-origin-when-cross-origin"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+          allowFullScreen
+        />
+      ) : (
+        <button type="button" onClick={() => setStarted(true)} className="absolute inset-0" aria-label={title}>
+          {poster ? <img src={poster} alt="" className="absolute inset-0 h-full w-full object-cover" /> : null}
+          <span className="absolute inset-0 flex items-center justify-center bg-black/20">
+            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-black text-white">
+              <PlayIcon />
+            </span>
+          </span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+function playbackSrc(src: string) {
+  try {
+    const url = new URL(src);
+    const id = url.pathname.match(/\/embed\/([\w-]{6,})/)?.[1];
+    if (!id) return src;
+    url.searchParams.set("autoplay", "1");
+    url.searchParams.set("playsinline", "1");
+    url.searchParams.set("rel", "0");
+    url.searchParams.set("controls", "1");
+    if (typeof window !== "undefined") url.searchParams.set("origin", window.location.origin);
+    return url.toString();
+  } catch {
+    return src;
+  }
 }
 
 function SoopStage({ url, frameRef }: { url: string; frameRef: RefObject<HTMLIFrameElement | null> }) {

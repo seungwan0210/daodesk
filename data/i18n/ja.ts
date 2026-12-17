@@ -171,6 +171,7 @@ const ja: Copy = {
     mainFallback: "メイン",
     subFallback: "サブ",
     emptyAd: "広告動画を入れると、ここで再生されます。",
+    missingFile: "この端末にはアップロードした動画がありません。ファイルはアップロードしたブラウザにだけ残ります。YouTubeのアドレスを入れるとここでも再生できます。",
     play: "再生",
     pause: "一時停止",
     seek: "再生位置",

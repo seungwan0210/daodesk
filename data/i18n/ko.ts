@@ -174,6 +174,7 @@ const ko: Copy = {
     mainFallback: "메인",
     subFallback: "서브",
     emptyAd: "광고 영상을 올리면 여기에서 재생됩니다.",
+    missingFile: "이 기기에는 올린 영상 파일이 없습니다. 파일은 올린 브라우저에만 남습니다. 휴대폰에서도 보려면 유튜브 주소를 넣어 주세요.",
     play: "재생",
     pause: "일시정지",
     seek: "재생 위치",

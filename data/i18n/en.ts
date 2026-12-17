@@ -171,6 +171,7 @@ const en: Copy = {
     mainFallback: "Main",
     subFallback: "Sub",
     emptyAd: "Upload an ad video to play it here.",
+    missingFile: "This device does not have the uploaded file. Files stay in the browser where you uploaded them. Add a YouTube link to play it here.",
     play: "Play",
     pause: "Pause",
     seek: "Playback position",
