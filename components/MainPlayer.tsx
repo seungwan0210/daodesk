@@ -1,0 +1,604 @@
+"use client";
+
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { useLocale } from "@/components/useLocale";
+import { VideoThumb } from "@/components/VideoThumb";
+import { resolveEmbed } from "@/lib/embed";
+import { loadVideoFile } from "@/lib/media-store";
+import type { PlayerMode, SiteSettings, VideoSlot } from "@/lib/site-settings";
+import { isPlaceholderTitle } from "@/lib/youtube-title";
+
+export function MainPlayer({ settings }: { settings: SiteSettings }) {
+  const { t } = useLocale();
+  const main: VideoSlot = { ...settings.player, id: "main" };
+  const slots = [main, ...settings.subs];
+  const original = slots.map((slot) => slot.id).join("|");
+  const [order, setOrder] = useState(slots.map((slot) => slot.id));
+
+  useEffect(() => {
+    setOrder(original.split("|"));
+  }, [original]);
+
+  const byId = new Map(slots.map((slot) => [slot.id, slot]));
+  const lined = order.map((id) => byId.get(id)).filter((slot): slot is VideoSlot => Boolean(slot));
+  const featured = lined[0] ?? main;
+  const rest = lined.slice(1);
+  const swapped = featured.id !== "main";
+  const frameRef = useRef<HTMLIFrameElement>(null);
+
+  function promote(id: string) {
+    setOrder((current) => {
+      const next = current.filter((item) => byId.has(item));
+      const index = next.indexOf(id);
+      if (index <= 0) return current;
+      const previous = next[0];
+      next[0] = id;
+      next[index] = previous;
+      return next;
+    });
+  }
+
+  return (
+    <section className="mx-auto w-full max-w-4xl py-4 sm:py-6">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div>
+          <p className="text-[11px] tracking-[0.28em] text-[#8a8a8a]">{modeLabel(featured.mode, t.player)}</p>
+          {isPlaceholderTitle(featured.title) ? null : (
+            <p className="mt-1 line-clamp-2 text-sm leading-5">{featured.title}</p>
+          )}
+        </div>
+        {swapped ? (
+          <button
+            type="button"
+            className="border border-[#111111] px-3 py-1.5 text-xs tracking-[0.12em]"
+            onClick={() => setOrder(slots.map((slot) => slot.id))}
+          >
+            {t.player.resetMain}
+          </button>
+        ) : null}
+      </div>
+      <div className="relative bg-[#f7f7f7]">
+        <SlotStage slot={featured} frameRef={frameRef} />
+      </div>
+      <ul className="scroll-strip mt-3 flex gap-3 overflow-x-auto sm:mt-4 sm:grid sm:grid-cols-4 sm:overflow-visible">
+        {rest.map((slot) => {
+          const ready = slotHasMedia(slot);
+          const label = slotLabel(slot, t.player);
+          return (
+            <li key={slot.id} className="w-[46%] shrink-0 sm:w-auto">
+              <button
+                type="button"
+                disabled={!ready}
+                onClick={() => promote(slot.id)}
+                className="group block w-full text-left disabled:cursor-default"
+              >
+                <span className={`block bg-[#f7f7f7] ${ready ? "transition duration-500 group-hover:opacity-80" : ""}`}>
+                  <VideoThumb
+                    custom={slot.thumbnail}
+                    pageUrl={slot.mode === "popular" ? slot.videoUrl : ""}
+                    alt={label}
+                  />
+                </span>
+                <span className="mt-2 block">
+                  <span className="text-[11px] tracking-[0.16em] text-[#8a8a8a]">{modeLabel(slot.mode, t.player)}</span>
+                  <span className="mt-1 line-clamp-2 block text-[13px] font-medium leading-5" title={label}>
+                    {label}
+                  </span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function slotLabel(slot: VideoSlot, player: { mainFallback: string; subFallback: string }) {
+  const title = slot.title.trim();
+  if (title && !isPlaceholderTitle(title)) return title;
+  return slot.id === "main" ? player.mainFallback : title || player.subFallback;
+}
+
+function primeMuted(node: HTMLVideoElement | null) {
+  if (!node || node.dataset.primed === "1") return;
+  node.dataset.primed = "1";
+  node.muted = true;
+}
+
+function slotHasMedia(slot: VideoSlot) {
+  if (slot.mode === "live") return Boolean(slot.soopUrl.trim());
+  if (slot.mode === "ad") return slot.useUpload || Boolean(slot.videoUrl.trim());
+  return Boolean(slot.videoUrl.trim());
+}
+
+function modeLabel(mode: PlayerMode, player: { live: string; uploaded: string; normal: string }) {
+  if (mode === "live") return player.live;
+  if (mode === "ad") return player.uploaded;
+  return player.normal;
+}
+
+function SlotStage({
+  slot,
+  frameRef,
+}: {
+  slot: VideoSlot;
+  frameRef: RefObject<HTMLIFrameElement | null>;
+}) {
+  const { t } = useLocale();
+  const [fileUrl, setFileUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (slot.mode !== "ad" || !slot.useUpload) {
+      setFileUrl(null);
+      return;
+    }
+    let cancelled = false;
+    let objectUrl = "";
+    loadVideoFile(slot.id)
+      .then((blob) => {
+        if (cancelled || !blob) return;
+        objectUrl = URL.createObjectURL(blob);
+        setFileUrl(objectUrl);
+      })
+      .catch(() => {
+        if (!cancelled) setFileUrl(null);
+      });
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [slot.id, slot.mode, slot.useUpload, slot.uploadName]);
+
+  if (slot.mode === "live") return <SoopStage url={slot.soopUrl} frameRef={frameRef} />;
+  if (slot.mode === "ad" && fileUrl) {
+    return <MediaStage kind="file" src={fileUrl} title={slotLabel(slot, t.player)} />;
+  }
+  if (slot.mode === "ad") {
+    return slot.thumbnail.trim() ? (
+      <VideoThumb custom={slot.thumbnail} pageUrl="" alt={slotLabel(slot, t.player)} />
+    ) : (
+      <EmptyStage text={t.player.emptyAd} />
+    );
+  }
+  return (
+    <LinkStage
+      url={slot.videoUrl}
+      thumbnail={slot.thumbnail}
+      frameRef={frameRef}
+      emptyText={t.player.emptyVideo}
+    />
+  );
+}
+
+function LinkStage({
+  url,
+  thumbnail,
+  frameRef,
+  emptyText,
+}: {
+  url: string;
+  thumbnail: string;
+  frameRef: RefObject<HTMLIFrameElement | null>;
+  emptyText: string;
+}) {
+  const { t } = useLocale();
+  const target = resolveEmbed(url);
+  if (!url.trim()) {
+    return thumbnail.trim() ? <VideoThumb custom={thumbnail} pageUrl="" alt="" /> : <EmptyStage text={emptyText} />;
+  }
+  if (!target || target.kind === "unknown" || target.kind === "soop") {
+    return <FallbackStage text={t.player.badVideo} openUrl={target?.openUrl} />;
+  }
+  if (target.kind === "file") {
+    return <MediaStage kind="file" src={target.src} title={t.player.videoTitle} />;
+  }
+  return <MediaStage kind="youtube" src={autoplaySrc(target.src)} title={t.player.videoTitle} />;
+}
+
+function SoopStage({ url, frameRef }: { url: string; frameRef: RefObject<HTMLIFrameElement | null> }) {
+  const { t } = useLocale();
+  const target = resolveEmbed(url);
+  if (!url.trim()) return <EmptyStage text={t.player.emptySoop} />;
+  if (!target || target.kind !== "soop") {
+    return <FallbackStage text={t.player.badSoop} openUrl={/^https?:\/\//i.test(url) ? url : undefined} />;
+  }
+  return (
+    <div>
+      <EmbedFrame title={t.player.soopTitle} src={target.src} frameRef={frameRef} />
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-3">
+        <p className="text-sm leading-6 text-[#6d6d6d]">{t.player.soopNote}</p>
+        <a
+          href={target.openUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="shrink-0 border border-[#111111] px-3 py-1.5 text-xs tracking-[0.12em]"
+        >
+          {t.player.openSoop}
+        </a>
+      </div>
+    </div>
+  );
+}
+
+function EmbedFrame({
+  title,
+  src,
+  frameRef,
+}: {
+  title: string;
+  src: string;
+  frameRef: RefObject<HTMLIFrameElement | null>;
+}) {
+  return (
+    <div className="aspect-video w-full">
+      <iframe
+        ref={frameRef}
+        title={title}
+        src={src}
+        className="h-full w-full"
+        allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+        allowFullScreen
+      />
+    </div>
+  );
+}
+
+function autoplaySrc(src: string) {
+  try {
+    const url = new URL(src);
+    const id = url.pathname.match(/\/embed\/([\w-]{6,})/)?.[1];
+    const host = url.hostname.replace(/^www\./, "");
+    if (!id || (host !== "youtube.com" && host !== "youtube-nocookie.com")) return src;
+    url.searchParams.set("autoplay", "1");
+    url.searchParams.set("mute", "1");
+    url.searchParams.set("loop", "1");
+    url.searchParams.set("playlist", id);
+    url.searchParams.set("playsinline", "1");
+    url.searchParams.set("enablejsapi", "1");
+    url.searchParams.set("rel", "0");
+    url.searchParams.set("controls", "0");
+    url.searchParams.set("fs", "0");
+    url.searchParams.set("iv_load_policy", "3");
+    return url.toString();
+  } catch {
+    return src;
+  }
+}
+
+type PlayState = {
+  current: number;
+  duration: number;
+  paused: boolean;
+  muted: boolean;
+  volume: number;
+};
+
+function MediaStage({ kind, src, title }: { kind: "file" | "youtube"; src: string; title: string }) {
+  const shellRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const [full, setFull] = useState(false);
+  const play = usePlayback(kind, src, videoRef, frameRef);
+
+  useEffect(() => {
+    const sync = () => setFull(document.fullscreenElement === shellRef.current);
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
+
+  function toggleFull() {
+    const node = shellRef.current;
+    if (!node) return;
+    if (document.fullscreenElement === node) void document.exitFullscreen();
+    else void node.requestFullscreen();
+  }
+
+  return (
+    <div ref={shellRef} className={full ? "flex h-full flex-col bg-black" : "bg-black"}>
+      <div className={full ? "min-h-0 flex-1" : "aspect-video w-full"}>
+        {kind === "file" ? (
+          <video
+            key={src}
+            ref={(node) => {
+              videoRef.current = node;
+              primeMuted(node);
+            }}
+            src={src}
+            autoPlay
+            loop
+            playsInline
+            className="h-full w-full bg-black"
+          />
+        ) : (
+          <iframe
+            key={src}
+            ref={frameRef}
+            title={title}
+            src={src}
+            className="h-full w-full"
+            allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+            onLoad={() => listenYouTube(frameRef.current)}
+          />
+        )}
+      </div>
+      <PlaybackBar
+        play={play}
+        full={full}
+        onToggle={() => togglePlayback(kind, videoRef.current, frameRef.current, play.paused)}
+        onSeek={(value) => seekPlayback(kind, videoRef.current, frameRef.current, value)}
+        onVolume={(value) => volumePlayback(kind, videoRef.current, frameRef.current, value)}
+        onFullscreen={toggleFull}
+      />
+    </div>
+  );
+}
+
+function PlaybackBar({
+  play,
+  full,
+  onToggle,
+  onSeek,
+  onVolume,
+  onFullscreen,
+}: {
+  play: PlayState;
+  full: boolean;
+  onToggle: () => void;
+  onSeek: (value: number) => void;
+  onVolume: (value: number) => void;
+  onFullscreen: () => void;
+}) {
+  const { t } = useLocale();
+  const quiet = play.muted || play.volume === 0;
+  const held = useRef(1);
+  if (!quiet && play.volume > 0) held.current = play.volume;
+  return (
+    <div className="flex items-center gap-3 bg-[#111111] px-3 py-2 text-[11px] text-white">
+      <button type="button" onClick={onToggle} className="inline-flex h-7 w-7 shrink-0 items-center justify-center" aria-label={play.paused ? t.player.play : t.player.pause}>
+        {play.paused ? <PlayIcon /> : <PauseIcon />}
+      </button>
+      <span className="w-10 shrink-0 tabular-nums text-[#d0d0d0]">{clock(play.current)}</span>
+      <input
+        type="range"
+        min={0}
+        max={play.duration > 0 ? play.duration : 0}
+        step={0.1}
+        value={Math.min(play.current, play.duration || 0)}
+        onChange={(event) => onSeek(Number(event.target.value))}
+        aria-label={t.player.seek}
+        className="h-1 min-w-0 flex-1 accent-white"
+      />
+      <span className="w-10 shrink-0 text-right tabular-nums text-[#d0d0d0]">{clock(play.duration)}</span>
+      <button type="button" onClick={() => onVolume(quiet ? held.current || 1 : 0)} className="inline-flex h-7 w-7 shrink-0 items-center justify-center" aria-label={quiet ? t.player.soundOn : t.player.soundOff}>
+        {quiet ? <MutedIcon /> : <SoundIcon />}
+      </button>
+      <input
+        type="range"
+        min={0}
+        max={1}
+        step={0.05}
+        value={quiet ? 0 : play.volume}
+        onChange={(event) => onVolume(Number(event.target.value))}
+        aria-label={t.player.volume}
+        className="h-1 w-16 shrink-0 accent-white"
+      />
+      <button type="button" onClick={onFullscreen} className="inline-flex h-7 w-7 shrink-0 items-center justify-center" aria-label={full ? t.player.exitFullscreen : t.player.fullscreen}>
+        {full ? <ExitFullIcon /> : <FullIcon />}
+      </button>
+    </div>
+  );
+}
+
+function PlayIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden="true">
+      <path d="M4 2.5v11l10-5.5-10-5.5Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+function PauseIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden="true">
+      <path d="M3 2h3.5v12H3V2Zm6.5 0H13v12H9.5V2Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+function SoundIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden="true">
+      <path d="M2 6h2.5L8 3.5v9L4.5 10H2V6Z" fill="currentColor" />
+      <path d="M10 6.2a2.8 2.8 0 0 1 0 3.6M11.6 4.4a5.2 5.2 0 0 1 0 7.2" fill="none" stroke="currentColor" strokeWidth="1.2" />
+    </svg>
+  );
+}
+
+function MutedIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden="true">
+      <path d="M2 6h2.5L8 3.5v9L4.5 10H2V6Z" fill="currentColor" />
+      <path d="M10.2 6.2 14 10M14 6.2l-3.8 3.8" fill="none" stroke="currentColor" strokeWidth="1.2" />
+    </svg>
+  );
+}
+
+function FullIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden="true">
+      <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" strokeWidth="1.4" />
+    </svg>
+  );
+}
+
+function ExitFullIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden="true">
+      <path d="M6 2v4H2M10 2v4h4M14 10h-4v4M2 10h4v4" fill="none" stroke="currentColor" strokeWidth="1.4" />
+    </svg>
+  );
+}
+
+function usePlayback(
+  kind: "file" | "youtube",
+  src: string,
+  videoRef: RefObject<HTMLVideoElement | null>,
+  frameRef: RefObject<HTMLIFrameElement | null>,
+) {
+  const [play, setPlay] = useState<PlayState>({ current: 0, duration: 0, paused: false, muted: true, volume: 1 });
+
+  useEffect(() => {
+    if (kind !== "file") return;
+    const node = videoRef.current;
+    if (!node) return;
+    const sync = () => {
+      setPlay({
+        current: node.currentTime || 0,
+        duration: Number.isFinite(node.duration) ? node.duration : 0,
+        paused: node.paused,
+        muted: node.muted || node.volume === 0,
+        volume: node.volume,
+      });
+    };
+    sync();
+    node.addEventListener("timeupdate", sync);
+    node.addEventListener("durationchange", sync);
+    node.addEventListener("play", sync);
+    node.addEventListener("pause", sync);
+    node.addEventListener("volumechange", sync);
+    node.addEventListener("loadedmetadata", sync);
+    return () => {
+      node.removeEventListener("timeupdate", sync);
+      node.removeEventListener("durationchange", sync);
+      node.removeEventListener("play", sync);
+      node.removeEventListener("pause", sync);
+      node.removeEventListener("volumechange", sync);
+      node.removeEventListener("loadedmetadata", sync);
+    };
+  }, [kind, src, videoRef]);
+
+  useEffect(() => {
+    if (kind !== "youtube") return;
+    const poll = window.setInterval(() => {
+      const frame = frameRef.current;
+      listenYouTube(frame);
+      commandYouTube(frame, "getCurrentTime");
+      commandYouTube(frame, "getDuration");
+      commandYouTube(frame, "getPlayerState");
+      commandYouTube(frame, "isMuted");
+      commandYouTube(frame, "getVolume");
+    }, 500);
+    function onMessage(event: MessageEvent) {
+      if (event.source !== frameRef.current?.contentWindow) return;
+      const data = readYouTubeMessage(event.data);
+      if (!data?.info || typeof data.info !== "object") return;
+      const info = data.info;
+      setPlay((current) => ({
+        current: numberOr(info.currentTime, current.current),
+        duration: numberOr(info.duration, current.duration),
+        paused: typeof info.playerState === "number" ? info.playerState !== 1 : current.paused,
+        muted: typeof info.muted === "boolean" ? info.muted : current.muted,
+        volume: typeof info.volume === "number" ? info.volume / 100 : current.volume,
+      }));
+    }
+    window.addEventListener("message", onMessage);
+    return () => {
+      window.clearInterval(poll);
+      window.removeEventListener("message", onMessage);
+    };
+  }, [kind, src, frameRef]);
+
+  return play;
+}
+
+function togglePlayback(kind: "file" | "youtube", video: HTMLVideoElement | null, frame: HTMLIFrameElement | null, paused: boolean) {
+  if (kind === "file") {
+    if (!video) return;
+    if (video.paused) void video.play();
+    else video.pause();
+    return;
+  }
+  commandYouTube(frame, paused ? "playVideo" : "pauseVideo");
+}
+
+function seekPlayback(kind: "file" | "youtube", video: HTMLVideoElement | null, frame: HTMLIFrameElement | null, value: number) {
+  if (kind === "file") {
+    if (video) video.currentTime = value;
+    return;
+  }
+  commandYouTube(frame, "seekTo", [value, true]);
+}
+
+function volumePlayback(kind: "file" | "youtube", video: HTMLVideoElement | null, frame: HTMLIFrameElement | null, value: number) {
+  if (kind === "file") {
+    if (!video) return;
+    video.muted = value === 0;
+    video.volume = value;
+    return;
+  }
+  if (value === 0) commandYouTube(frame, "mute");
+  else {
+    commandYouTube(frame, "unMute");
+    commandYouTube(frame, "setVolume", [Math.round(value * 100)]);
+  }
+}
+
+function commandYouTube(frame: HTMLIFrameElement | null, func: string, args: unknown[] = []) {
+  frame?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args }), "*");
+}
+
+function listenYouTube(frame: HTMLIFrameElement | null) {
+  frame?.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: "home-player" }), "*");
+}
+
+function readYouTubeMessage(data: unknown) {
+  const parsed = typeof data === "string" ? safeJson(data) : data;
+  if (!parsed || typeof parsed !== "object") return null;
+  return parsed as { event?: string; info?: Record<string, unknown> };
+}
+
+function safeJson(value: string) {
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+function numberOr(value: unknown, fallback: number) {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+function clock(seconds: number) {
+  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+  const whole = Math.floor(seconds);
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor((whole % 3600) / 60);
+  const remain = whole % 60;
+  const sec = String(remain).padStart(2, "0");
+  if (hours > 0) return `${hours}:${String(minutes).padStart(2, "0")}:${sec}`;
+  return `${minutes}:${sec}`;
+}
+
+function EmptyStage({ text }: { text: string }) {
+  return (
+    <div className="flex aspect-video items-center justify-center px-4 text-center text-xs leading-5 text-[#8a8a8a]">
+      {text}
+    </div>
+  );
+}
+
+function FallbackStage({ text, openUrl }: { text: string; openUrl?: string }) {
+  const { t } = useLocale();
+  return (
+    <div className="flex aspect-video flex-col items-center justify-center gap-4 px-6 text-center">
+      <p className="max-w-md text-sm leading-6 text-[#6d6d6d]">{text}</p>
+      {openUrl ? (
+        <a href={openUrl} target="_blank" rel="noreferrer" className="bg-[#111111] px-4 py-2 text-xs tracking-[0.12em] text-white">
+          {t.player.openExternal}
+        </a>
+      ) : null}
+    </div>
+  );
+}

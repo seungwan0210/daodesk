@@ -1,0 +1,413 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: #ffffff;
+  --color-card: #ffffff;
+  --color-line: #eaeaea;
+  --color-foam: #111111;
+  --color-muted: #8a8a8a;
+  --color-red: #111111;
+  --color-blue: #111111;
+  --color-amber: #111111;
+  --color-clay: #8a8a8a;
+  --color-ink: #111111;
+  --color-mist: #f7f7f7;
+}
+
+:root {
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --font-ko: "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-en: Inter, "Pretendard Variable", Pretendard, sans-serif;
+  --font-display: "Space Grotesk", Inter, sans-serif;
+}
+
+body {
+  overflow-x: clip;
+  background: #ffffff;
+  color: #111111;
+  font-family: var(--font-ko);
+  font-variant-numeric: tabular-nums;
+}
+
+h1,
+h2 {
+  letter-spacing: -0.03em;
+}
+
+h3,
+h4 {
+  letter-spacing: -0.02em;
+}
+
+.en-display {
+  font-family: var(--font-display);
+  font-weight: 500;
+  text-transform: uppercase;
+}
+
+.en-label {
+  font-family: var(--font-en);
+  text-transform: uppercase;
+}
+
+::selection {
+  background: #111111;
+  color: #ffffff;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.rise {
+  animation: rise 0.62s var(--ease) both;
+}
+
+@keyframes lift {
+  from {
+    transform: translateY(12px);
+  }
+  to {
+    transform: none;
+  }
+}
+
+.motion-rise.is-in,
+.motion-rise.is-in .slide-rail > li {
+  animation: lift 0.62s var(--ease);
+}
+
+.motion-rise.is-in .slide-rail > li:nth-child(2) {
+  animation-delay: 0.08s;
+}
+
+.motion-rise.is-in .slide-rail > li:nth-child(3) {
+  animation-delay: 0.16s;
+}
+
+.motion-rise.is-in .slide-rail > li:nth-child(4) {
+  animation-delay: 0.24s;
+}
+
+.motion-rise.is-in .slide-rail > li:nth-child(n + 5) {
+  animation-delay: 0.32s;
+}
+
+.media-frame,
+.news-cover,
+.gate-tile {
+  overflow: hidden;
+  background: #f7f7f7;
+}
+
+.media-frame img,
+.news-cover img,
+.gate-tile img {
+  object-fit: contain;
+  transition: transform 0.7s var(--ease);
+}
+
+.group:hover .media-frame img,
+.group:hover .news-cover img,
+.group:hover .gate-tile img,
+.media-frame:hover img {
+  transform: scale(1.04);
+}
+
+.row-lift {
+  transition: background-color 0.45s var(--ease);
+}
+
+.nav-link {
+  position: relative;
+  padding-bottom: 2px;
+  font-weight: 600;
+}
+
+.nav-link::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.45s var(--ease);
+}
+
+.nav-link:hover::after,
+.nav-link:focus-visible::after,
+.nav-link[aria-current="page"]::after {
+  transform: scaleX(1);
+}
+
+.text-hit,
+a.underline,
+button.underline,
+a[class~="hover:underline"],
+button[class~="hover:underline"] {
+  font-weight: 600;
+  color: #111111;
+  text-decoration: none;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: left bottom;
+  background-size: 0 1px;
+  transition: background-size 0.45s var(--ease);
+  cursor: pointer;
+}
+
+.text-hit:hover,
+.text-hit:focus-visible,
+.text-hit[aria-pressed="true"],
+.text-hit[aria-current="page"],
+a.underline:hover,
+a.underline:focus-visible,
+button.underline:hover,
+button.underline:focus-visible,
+a[class~="hover:underline"]:hover,
+button[class~="hover:underline"]:hover {
+  background-size: 100% 1px;
+}
+
+.text-hit-on-dark,
+.hero-band .text-hit {
+  color: #ffffff;
+}
+
+.btn-primary,
+.btn-secondary,
+.btn-solid {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  transition: background-color 0.45s var(--ease), border-color 0.45s var(--ease), color 0.45s var(--ease), transform 0.45s var(--ease);
+}
+
+.btn-primary {
+  border: 1px solid #111111;
+  background: #111111;
+  padding: 0.8rem 1.25rem;
+  color: #ffffff;
+}
+
+.btn-primary::after {
+  content: "→";
+  margin-left: 0.55em;
+  transition: transform 0.45s var(--ease);
+}
+
+.btn-primary:hover::after {
+  transform: translateX(3px);
+}
+
+.btn-secondary {
+  border: 1px solid #e5e5e5;
+  background: #f3f3f3;
+  padding: 0.55rem 0.85rem;
+  color: #111111;
+}
+
+.btn-secondary:hover {
+  border-color: #111111;
+  background: #e8e8e8;
+}
+
+.btn-solid {
+  border: 1px solid #111111;
+  background: #111111;
+  padding: 0.55rem 0.85rem;
+  color: #ffffff;
+}
+
+.btn-solid:hover {
+  background: #000000;
+}
+
+.btn-primary:active,
+.btn-secondary:active,
+.btn-solid:active {
+  transform: scale(0.98);
+}
+
+.btn-primary:focus-visible,
+.btn-secondary:focus-visible,
+.btn-solid:focus-visible,
+.nav-link:focus-visible {
+  outline: 1px solid #111111;
+  outline-offset: 3px;
+}
+
+.btn-primary:disabled,
+.btn-secondary:disabled,
+.btn-solid:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.hero-band .btn-primary,
+.hero-band .btn-secondary {
+  background: #ffffff;
+  color: #111111;
+  border-color: #ffffff;
+}
+
+.toast {
+  position: fixed;
+  bottom: 1.5rem;
+  left: 50%;
+  z-index: 60;
+  transform: translateX(-50%);
+  background: #111111;
+  color: #ffffff;
+  padding: 0.7rem 1rem;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  animation: rise 0.45s var(--ease) both;
+}
+
+.gate-tile {
+  overflow: hidden;
+  background: #f3f3f3;
+}
+
+.gate-tile img {
+  object-fit: contain;
+}
+
+.news-cover,
+.news-banner,
+.venue-frame {
+  overflow: hidden;
+  background: #f3f3f3;
+}
+
+.news-cover img,
+.news-banner img,
+.venue-frame img {
+  object-fit: contain;
+}
+
+.venue-frame img {
+  animation: venue-fade 0.45s ease;
+}
+
+@keyframes venue-fade {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.detail-scene {
+  position: relative;
+}
+
+.detail-wash {
+  position: absolute;
+  z-index: 0;
+  top: -6%;
+  left: 50%;
+  width: 112vw;
+  height: 112%;
+  transform: translateX(-50%);
+  object-fit: cover;
+  filter: blur(26px);
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+.detail-wash-fade {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.5) 32%, rgba(255, 255, 255, 0.9) 58%, #ffffff 78%);
+}
+
+.scroll-strip {
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.scroll-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.hero-band {
+  position: relative;
+  z-index: 1;
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
+  min-height: 22rem;
+  overflow: hidden;
+  background: #111111;
+}
+
+@media (min-width: 640px) {
+  .hero-band {
+    min-height: 28rem;
+  }
+}
+
+.hero-band img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.hero-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(17, 17, 17, 0.18) 0%, rgba(17, 17, 17, 0.08) 42%, rgba(17, 17, 17, 0.78) 100%);
+}
+
+.slide-rail {
+  scrollbar-width: none;
+}
+
+.slide-rail::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-rise,
+  .rise,
+  .row-lift,
+  .media-frame img,
+  .news-cover img,
+  .gate-tile img,
+  .btn-primary,
+  .btn-primary::after,
+  .btn-secondary,
+  .btn-solid,
+  .toast,
+  .venue-frame img {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+
+  .motion-rise {
+    opacity: 1;
+  }
+}
