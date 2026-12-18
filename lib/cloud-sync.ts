@@ -12,7 +12,7 @@ import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import { canWriteAdminCloud } from "@/lib/cloud-role";
 import { onLocalWrite, runSilent } from "@/lib/cloud-publish";
 import { getFirebase } from "@/lib/firebase";
-import { listBlobKeys, loadBlob, saveVideoFile } from "@/lib/media-store";
+import { ASSET_CACHE, listBlobKeys, loadBlob, saveVideoFile } from "@/lib/media-store";
 
 type Access = "admin" | "entry" | "community" | "public";
 
@@ -279,7 +279,7 @@ async function putAssetFromExisting(id: string, file: Blob) {
   const firebase = getFirebase();
   if (!firebase) return "";
   const objectRef = ref(firebase.storage, `media/${id}`);
-  await uploadBytes(objectRef, file, { contentType: file.type || "application/octet-stream" });
+  await uploadBytes(objectRef, file, { contentType: file.type || "application/octet-stream", cacheControl: ASSET_CACHE });
   return getDownloadURL(objectRef);
 }
 

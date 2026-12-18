@@ -117,7 +117,7 @@ export function EntryPaymentFields({
             <Row label={pay.bankName} value={info.bankName || pay.pendingInfo} />
             <Row label={pay.holder} value={info.accountHolder || pay.pendingInfo} />
             <div className="flex items-end justify-between gap-3">
-              <div>
+              <div className="min-w-0 flex-1">
                 <dt className="text-xs text-[#8a8a8a]">{pay.account}</dt>
                 <dd className="mt-1 break-all text-base font-medium">{info.accountNumber || pay.pendingInfo}</dd>
               </div>
@@ -141,7 +141,7 @@ export function EntryPaymentFields({
           <p className="text-[11px] tracking-[0.16em] text-[#8a8a8a]">{pay.overseas}</p>
           <p className="mt-3 text-base font-medium">{pay.paypalAmount} {formatMoney("USD", quote.amount)}</p>
           <div className="mt-3 flex items-end justify-between gap-3">
-            <div>
+            <div className="min-w-0 flex-1">
               <p className="text-xs text-[#8a8a8a]">{pay.paypalEmail}</p>
               <p className="mt-1 break-all font-medium">{info.paypalEmail || pay.pendingInfo}</p>
             </div>
@@ -192,7 +192,7 @@ export function PaymentReceipt({ payment, paid }: { payment: EntryPayment; paid:
           <Row label={pay.bankName} value={payment.bankName || "-"} />
           <Row label={pay.holder} value={payment.accountHolder || "-"} />
           <div className="flex items-end justify-between gap-3">
-            <div>
+            <div className="min-w-0 flex-1">
               <dt className="text-xs text-[#8a8a8a]">{pay.account}</dt>
               <dd className="mt-1 break-all font-medium">{payment.accountNumber || "-"}</dd>
             </div>
@@ -203,7 +203,7 @@ export function PaymentReceipt({ payment, paid }: { payment: EntryPayment; paid:
       ) : (
         <div className="mt-4 space-y-3 border-t border-[#eaeaea] pt-4">
           <div className="flex items-end justify-between gap-3">
-            <div>
+            <div className="min-w-0 flex-1">
               <p className="text-xs text-[#8a8a8a]">{pay.paypalEmail}</p>
               <p className="mt-1 break-all font-medium">{payment.paypalEmail || "-"}</p>
             </div>
@@ -248,8 +248,8 @@ function CopyButton({ label, value }: { label: string; value: string }) {
   }
 
   return (
-    <div className="text-right">
-      <button type="button" onClick={copy} className="border border-[#111111] px-3 py-1.5 text-xs tracking-[0.12em]">
+    <div className="shrink-0 text-right">
+      <button type="button" onClick={copy} className="whitespace-nowrap border border-[#111111] px-3 py-1.5 text-xs tracking-[0.04em]">
         {label}
       </button>
       {notice ? (

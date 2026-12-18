@@ -88,8 +88,8 @@ export function TournamentEntry({ id, source }: { id: string; source: Tournament
       </div>
       {tournament.summary ? <p className="mt-3 max-w-xl text-sm leading-6 text-[#6e6e73]">{tournament.summary}</p> : null}
       <div className="detail-split mt-8 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <aside className="detail-pane order-1 rounded-[22px] bg-[#f5f5f7] p-5 lg:order-2">{entry}</aside>
-        <div className="detail-pane order-2 space-y-4 lg:order-1">
+        <aside className="detail-pane order-2 rounded-[22px] bg-[#f5f5f7] p-5">{entry}</aside>
+        <div className="detail-pane order-1 space-y-4">
           <dl className="rounded-[22px] bg-[#f5f5f7] p-5 text-sm">
             <Fact label={t.labels.schedule} value={tournament.dateLabel} />
             <Fact label={t.labels.entryOpens} value={formatDeadline(tournament.entryOpensAt, locale)} />

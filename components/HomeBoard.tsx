@@ -8,7 +8,7 @@ import { MainPlayer } from "@/components/MainPlayer";
 import { NoticeSlide } from "@/components/NoticeSlide";
 import { Placeholder } from "@/components/Placeholder";
 import { primaryButtonClass } from "@/components/formStyles";
-import { loadVideoFile } from "@/lib/media-store";
+import { loadVideoFile, loadVideoUrl } from "@/lib/media-store";
 import { venuePhotos } from "@/lib/maps";
 import { overviewVideoIds, type OverviewMedia } from "@/lib/site-settings";
 import { useLocale } from "@/components/useLocale";
@@ -170,9 +170,11 @@ function OverviewBand({
       <h2 className="overview-copy text-[2rem] font-medium leading-tight tracking-tight sm:text-5xl">{title}</h2>
       {description ? <p className="overview-copy overview-copy-late mx-auto mt-3 max-w-xl text-base leading-7 text-[#6e6e73] sm:text-lg">{description}</p> : null}
       <OverviewVisual media={media} slotId={slotId} fallback={fallback} alt={title} />
-      <Link href={href} className={`${primaryButtonClass} overview-cta mt-8`}>
-        {action}
-      </Link>
+      <div className="overview-cta-wrap mt-8">
+        <Link href={href} className={`${primaryButtonClass} overview-cta`}>
+          {action}
+        </Link>
+      </div>
     </section>
   );
 }
@@ -189,8 +191,20 @@ function OverviewVisual({
   alt: string;
 }) {
   const [fileUrl, setFileUrl] = useState<string | null>(null);
+  const [fileTick, setFileTick] = useState(0);
 
   useEffect(() => {
+    const sync = () => setFileTick((count) => count + 1);
+    window.addEventListener("darts-portal-site-settings", sync);
+    return () => window.removeEventListener("darts-portal-site-settings", sync);
+  }, []);
+
+  useEffect(() => {
+    const remote = loadVideoUrl(slotId);
+    if (remote) {
+      setFileUrl(remote);
+      return;
+    }
     if (!media.useUpload) {
       setFileUrl(null);
       return;
@@ -210,13 +224,36 @@ function OverviewVisual({
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [media.useUpload, media.uploadName, slotId]);
+  }, [media.useUpload, media.uploadName, slotId, fileTick]);
 
   const still = media.image.trim() || fallback;
   return (
     <div className="overview-media relative mx-auto mt-8 aspect-video w-full max-w-5xl overflow-hidden bg-[#ececf0]">
       {fileUrl ? (
-        <video src={fileUrl} autoPlay loop muted playsInline className="absolute inset-0 h-full w-full object-cover" />
+        <video
+          src={fileUrl}
+          autoPlay
+          loop
+          muted
+          playsInline
+          ref={(node) => {
+            if (!node) return;
+            const hide = () => {
+              for (let index = 0; index < node.textTracks.length; index += 1) {
+                node.textTracks[index].mode = "disabled";
+              }
+            };
+            hide();
+            node.textTracks.onaddtrack = hide;
+          }}
+          onLoadedMetadata={(event) => {
+            const node = event.currentTarget;
+            for (let index = 0; index < node.textTracks.length; index += 1) {
+              node.textTracks[index].mode = "disabled";
+            }
+          }}
+          className="absolute inset-0 h-full w-full object-cover"
+        />
       ) : still ? (
         <AssetView src={still} alt={alt} className="absolute inset-0 h-full w-full object-cover" />
       ) : (

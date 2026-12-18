@@ -95,11 +95,16 @@ export function VenuePhotos({ photos, name }: { photos: string[]; name: string }
         className="flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain bg-[#ececf0] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {photos.map((src, photoIndex) => (
-          <div key={`${src}-${photoIndex}`} className="relative aspect-video w-full shrink-0 snap-start">
+          <div key={`${src}-${photoIndex}`} className="relative aspect-video w-full shrink-0 snap-start overflow-hidden">
+            <AssetView
+              src={src}
+              alt=""
+              className="absolute inset-0 h-full w-full scale-110 object-cover object-center opacity-60 blur-xl"
+            />
             <AssetView
               src={src}
               alt={photoIndex === 0 ? name : ""}
-              className="absolute inset-0 h-full w-full object-cover object-center"
+              className="absolute inset-0 h-full w-full object-contain object-center"
             />
           </div>
         ))}

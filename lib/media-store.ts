@@ -1,4 +1,4 @@
-import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
+import { getDownloadURL, ref, uploadBytes, uploadBytesResumable } from "firebase/storage";
 import { noteLocalWrite } from "@/lib/cloud-publish";
 import { getFirebase } from "@/lib/firebase";
 import { deleteRemoteAsset, remoteObjectName } from "@/lib/remote-media";
@@ -9,6 +9,8 @@ const STORE = "files";
 const DB_VERSION = 2;
 const KEY = "main-video";
 const VIDEO_URLS = "darts-portal-video-urls";
+/** 사진과 영상은 올릴 때마다 새 이름이라 오래 둬도 바꾼 파일이 바로 보입니다. */
+export const ASSET_CACHE = "public, max-age=31536000, immutable";
 
 /** 영상 파일은 용량 때문에 주소가 없으면 이 브라우저의 IndexedDB에 둡니다. */
 
@@ -16,18 +18,33 @@ export function videoStoreKey(slotId = "main") {
   return slotId === "main" ? KEY : `sub-video:${slotId}`;
 }
 
-export async function saveVideoFile(file: Blob, slotId = "main") {
+export async function saveVideoFile(file: Blob, slotId = "main", onProgress?: (percent: number) => void) {
   const firebase = getFirebase();
   if (!firebase) return saveBlob(videoStoreKey(slotId), file);
-  const remoteId = `video-${slotId}`;
-  const objectRef = ref(firebase.storage, remoteObjectName(remoteId));
-  await uploadBytes(objectRef, file, { contentType: file.type || "video/mp4" });
+  const objectRef = ref(firebase.storage, remoteObjectName(`video-${slotId}-${createId()}`));
+  const task = uploadBytesResumable(objectRef, file, { contentType: file.type || "video/mp4", cacheControl: ASSET_CACHE });
+  task.on("state_changed", (snapshot) => {
+    if (snapshot.totalBytes > 0) onProgress?.(Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100));
+  });
+  await task;
   const url = await getDownloadURL(objectRef);
   const urls = readVideoUrls();
+  const previous = urls[slotId] ?? "";
   urls[slotId] = url;
   window.localStorage.setItem(VIDEO_URLS, JSON.stringify(urls));
   noteLocalWrite(VIDEO_URLS);
+  if (previous && previous !== url) await removeVideoObject(slotId, previous).catch(() => undefined);
   return url;
+}
+
+async function removeVideoObject(slotId: string, url: string) {
+  if (url && mediaUseCount(url) > 0) return;
+  const path = url ? storagePathFromUrl(url) : "";
+  await deleteRemoteAsset(path ? path.replace(/^media\//, "") : `video-${slotId}`);
+}
+
+export function loadVideoUrl(slotId = "main") {
+  return readVideoUrls()[slotId] ?? "";
 }
 
 export async function loadVideoFile(slotId = "main"): Promise<Blob | null> {
@@ -44,13 +61,12 @@ export async function loadVideoFile(slotId = "main"): Promise<Blob | null> {
 }
 
 export async function clearVideoFile(slotId = "main") {
-  const remoteId = `video-${slotId}`;
   const urls = readVideoUrls();
   const url = urls[slotId] ?? "";
-  if (!url || mediaUseCount(url) <= 1) await deleteRemoteAsset(remoteId);
   delete urls[slotId];
   window.localStorage.setItem(VIDEO_URLS, JSON.stringify(urls));
   noteLocalWrite(VIDEO_URLS);
+  await removeVideoObject(slotId, url);
   return deleteBlob(videoStoreKey(slotId));
 }
 
@@ -79,7 +95,7 @@ export async function putAsset(file: Blob) {
     return `asset:${id}`;
   }
   const objectRef = ref(firebase.storage, remoteObjectName(id));
-  await uploadBytes(objectRef, file, { contentType: file.type || "application/octet-stream" });
+  await uploadBytes(objectRef, file, { contentType: file.type || "application/octet-stream", cacheControl: ASSET_CACHE });
   return getDownloadURL(objectRef);
 }
 

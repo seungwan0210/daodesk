@@ -5,6 +5,7 @@ import { AssetView } from "@/components/AssetView";
 import { ImageField } from "@/components/ImageField";
 import { ghostButtonClass, inputClass, primaryButtonClass } from "@/components/formStyles";
 import { useSiteSettings } from "@/components/useSiteSettings";
+import { Empty, Hot, PreviewShell, SpotBadge, useSpotLink, type KitDevice, type SpotPlace } from "@/components/admin/PreviewKit";
 import { readImageFile } from "@/lib/image-data";
 import { createId } from "@/lib/runtime";
 import { NEWS_EVENT, deleteCustomNews, loadCustomNews, loadNewsFeed, upsertCustomNews, type FeedPost } from "@/lib/news-store";
@@ -201,9 +202,10 @@ function NewsForm({
 }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const ready = Boolean(post.title.trim());
+  const link = useSpotLink(newsPlaces, "card");
 
   return (
-    <section>
+    <section ref={link.formRef}>
       <div className="relative z-20 flex flex-wrap items-center gap-2">
         <button type="button" className={quietButton} onClick={onClose}>
           ← 뒤로가기
@@ -230,8 +232,9 @@ function NewsForm({
       <div className="mt-6 lg:grid lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:items-start lg:gap-8">
         <div className="lg:pb-[calc(100dvh-14rem)]">
           <div className="grid gap-4 sm:grid-cols-2">
-            <label className="block text-sm">
+            <label id="editor-spot-category" data-spot="category" className="block scroll-mt-40 text-sm">
               카테고리
+              <NewsBadge spot="category" />
               <select
                 value={post.category}
                 onChange={(event) => onChange({ ...post, category: event.target.value as NewsCategory })}
@@ -241,30 +244,43 @@ function NewsForm({
                 <option value="공지">공지</option>
               </select>
             </label>
-            <label className="block text-sm">
+            <label id="editor-spot-date" data-spot="date" className="block scroll-mt-40 text-sm">
               날짜
+              <NewsBadge spot="date" />
               <input value={post.date} onChange={(event) => onChange({ ...post, date: event.target.value })} className={inputClass} />
             </label>
           </div>
-          <label className="mt-4 block text-sm">
+          <label id="editor-spot-title" data-spot="title" className="mt-4 block scroll-mt-40 text-sm">
             제목
+            <NewsBadge spot="title" />
             <input value={post.title} onChange={(event) => onChange({ ...post, title: event.target.value })} className={inputClass} />
           </label>
-          <label className="mt-4 block text-sm">
+          <label id="editor-spot-summary" data-spot="summary" className="mt-4 block scroll-mt-40 text-sm">
             요약
+            <NewsBadge spot="summary" />
             <input value={post.summary} onChange={(event) => onChange({ ...post, summary: event.target.value })} className={inputClass} />
           </label>
-          <TagEditor tags={post.tags ?? []} onChange={(tags) => onChange({ ...post, tags })} />
-          <ImageField
-            label="목록 썸네일"
-            value={post.image ?? ""}
-            onChange={(image) => onChange({ ...post, image })}
-            hint="목록 카드용. 권장 1600×900px, 가로 16:9. 카드에서는 가운데 기준으로 잘라 고정 칸에 맞춥니다. 상세에서는 잘리지 않고 전체가 보입니다."
-          />
-          <DetailImages images={post.detailImages ?? []} onChange={(detailImages) => onChange({ ...post, detailImages })} />
-          <FactEditor facts={post.facts ?? []} onChange={(facts) => onChange({ ...post, facts })} />
+          <div id="editor-spot-tags" data-spot="tags" className="scroll-mt-40">
+            <TagEditor tags={post.tags ?? []} onChange={(tags) => onChange({ ...post, tags })} />
+          </div>
+          <div id="editor-spot-image" data-spot="image" className="scroll-mt-40">
+            <ImageField
+              label={<>목록 썸네일 <NewsBadge spot="image" /></>}
+              value={post.image ?? ""}
+              onChange={(image) => onChange({ ...post, image })}
+              hint="목록 카드용. 권장 1600×900px, 가로 16:9. 카드에서는 가운데 기준으로 잘라 고정 칸에 맞춥니다. 상세에서는 잘리지 않고 전체가 보입니다."
+            />
+          </div>
+          <div id="editor-spot-detailImages" data-spot="detailImages" className="scroll-mt-40">
+            <DetailImages images={post.detailImages ?? []} onChange={(detailImages) => onChange({ ...post, detailImages })} />
+          </div>
+          <div id="editor-spot-facts" data-spot="facts" className="scroll-mt-40">
+            <FactEditor facts={post.facts ?? []} onChange={(facts) => onChange({ ...post, facts })} />
+          </div>
+          <div id="editor-spot-link" data-spot="link" className="scroll-mt-40">
           <label className="mt-8 block text-sm">
             바로가기 문구
+            <NewsBadge spot="link" />
             <input
               value={post.link?.label ?? ""}
               onChange={(event) => onChange({ ...post, link: { label: event.target.value, href: post.link?.href ?? "" } })}
@@ -282,8 +298,10 @@ function NewsForm({
             />
           </label>
           <p className="mt-2 text-xs leading-5 text-[#8a8a8a]">문구와 주소를 모두 적으면 핵심 안내 아래에 버튼이 나옵니다.</p>
-          <label className="mt-8 block text-sm">
+          </div>
+          <label id="editor-spot-body" data-spot="body" className="mt-8 block scroll-mt-40 text-sm">
             본문
+            <NewsBadge spot="body" />
             <textarea
               value={post.body.join("\n")}
               onChange={(event) => onChange({ ...post, body: event.target.value.split("\n") })}
@@ -295,7 +313,15 @@ function NewsForm({
         </div>
         <div className="mt-8 lg:mt-0 lg:self-stretch">
           <div className="lg:sticky lg:top-[12.25rem] lg:flex lg:max-h-[calc(100dvh-13.5rem)] lg:flex-col">
-            <NewsPreview post={post} />
+            <NewsPreview
+              post={post}
+              spot={link.spot}
+              view={link.view}
+              device={link.device}
+              onPick={link.pick}
+              onView={link.setView}
+              onDevice={link.setDevice}
+            />
           </div>
         </div>
       </div>
@@ -343,7 +369,7 @@ function DetailImages({ images, onChange }: { images: string[]; onChange: (image
 
   return (
     <div className="mt-8 border-t border-[#eaeaea] pt-6">
-      <h3 className="text-sm font-medium">상세 본문 이미지</h3>
+      <h3 className="text-sm font-medium">상세 본문 이미지<NewsBadge spot="detailImages" /></h3>
       <p className="mt-2 text-xs leading-5 text-[#8a8a8a]">
         본문 사진. 권장 가로 1600px, 세로는 자유. 상세 본문에서는 잘리지 않고 전체가 보입니다.
       </p>
@@ -414,7 +440,7 @@ function FactEditor({ facts, onChange }: { facts: NewsFact[]; onChange: (facts: 
 
   return (
     <div className="mt-8 border-t border-[#eaeaea] pt-6">
-      <h3 className="text-sm font-medium">핵심 안내</h3>
+      <h3 className="text-sm font-medium">핵심 안내<NewsBadge spot="facts" /></h3>
       <p className="mt-2 text-xs leading-5 text-[#8a8a8a]">일정, 장소, 대상 기종처럼 항목명과 내용을 짝으로 넣습니다.</p>
       <ul className="mt-4 space-y-4">
         {facts.map((item, index) => (
@@ -478,6 +504,7 @@ function TagEditor({ tags, onChange }: { tags: string[]; onChange: (tags: string
     <div className="mt-4">
       <label className="block text-sm">
         태그
+        <NewsBadge spot="tags" />
         <input
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
@@ -510,59 +537,177 @@ function TagEditor({ tags, onChange }: { tags: string[]; onChange: (tags: string
   );
 }
 
-function NewsPreview({ post }: { post: FeedPost }) {
+
+type NewsView = "card" | "detail";
+
+const newsPlaces: Record<string, SpotPlace<NewsView>> = {
+  category: { badge: "카드·상세 공통", views: ["card", "detail"] },
+  date: { badge: "카드·상세 공통", views: ["card", "detail"] },
+  title: { badge: "카드·상세 공통", views: ["card", "detail"] },
+  summary: { badge: "카드·상세 공통", views: ["card", "detail"] },
+  tags: { badge: "상세 제목 아래", views: ["detail"] },
+  image: { badge: "카드 사진·상세 첫 사진", views: ["card", "detail"] },
+  body: { badge: "상세 본문", views: ["detail"] },
+  facts: { badge: "상세 핵심 안내", views: ["detail"] },
+  link: { badge: "핵심 안내 버튼", views: ["detail"] },
+  detailImages: { badge: "상세 맨 아래 사진", views: ["detail"] },
+};
+
+function NewsBadge({ spot }: { spot: string }) {
+  return <SpotBadge label={newsPlaces[spot]?.badge ?? ""} />;
+}
+
+function NewsPreview({
+  post,
+  spot,
+  view,
+  device,
+  onPick,
+  onView,
+  onDevice,
+}: {
+  post: FeedPost;
+  spot: string | null;
+  view: NewsView;
+  device: KitDevice;
+  onPick: (spot: string) => void;
+  onView: (view: NewsView) => void;
+  onDevice: (device: KitDevice) => void;
+}) {
+  return (
+    <PreviewShell
+      title="소식 미리보기"
+      tabs={[
+        { id: "card", label: "1 목록 카드" },
+        { id: "detail", label: "2 상세" },
+      ]}
+      view={view}
+      device={device}
+      spot={spot}
+      onView={onView}
+      onDevice={onDevice}
+    >
+      {view === "card" ? (
+        <NewsCardView post={post} spot={spot} onPick={onPick} />
+      ) : (
+        <NewsDetailView post={post} spot={spot} onPick={onPick} />
+      )}
+    </PreviewShell>
+  );
+}
+
+function NewsCardView({ post, spot, onPick }: { post: FeedPost; spot: string | null; onPick: (spot: string) => void }) {
+  return (
+    <div className="p-4">
+      <p className="text-[10px] tracking-[0.16em] text-[#8a8a8a]">소식 페이지 카드</p>
+      <div className="mt-3 flex flex-col rounded-[22px] bg-[#f5f5f7] px-5 pb-6 pt-6 text-center">
+        <Hot spot="category" mark="카드 분류" active={spot} onPick={onPick}>
+          <p className="text-xs text-[#6e6e73]">{post.category}</p>
+        </Hot>
+        <Hot spot="title" mark="카드 제목" active={spot} onPick={onPick} className="mt-2">
+          <p className="line-clamp-2 min-h-[3.25rem] text-xl font-medium leading-snug">{post.title || <Empty>제목</Empty>}</p>
+        </Hot>
+        <Hot spot="date" mark="카드 날짜" active={spot} onPick={onPick} className="mt-2">
+          <p className="line-clamp-1 min-h-[1.25rem] text-sm text-[#6e6e73]">{post.date || <Empty>날짜</Empty>}</p>
+        </Hot>
+        <Hot spot="image" mark="카드 사진" active={spot} onPick={onPick} className="mt-6">
+          <div className="relative aspect-video overflow-hidden bg-[#ececf0]">
+            {post.image ? (
+              <AssetView src={post.image} alt="" className="absolute inset-0 h-full w-full object-cover object-center" />
+            ) : (
+              <p className="absolute inset-0 flex items-center justify-center text-xs text-[#b5b5b5]">목록 썸네일 · 16:9</p>
+            )}
+          </div>
+        </Hot>
+        <Hot spot="summary" mark="카드 요약" active={spot} onPick={onPick} className="mt-4">
+          <p className="line-clamp-2 min-h-[3rem] text-sm leading-6 text-[#6e6e73]">{post.summary || <Empty>요약</Empty>}</p>
+        </Hot>
+        <span className="mt-6 flex justify-center">
+          <span className={primaryButtonClass}>더 알아보기</span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function NewsDetailView({ post, spot, onPick }: { post: FeedPost; spot: string | null; onPick: (spot: string) => void }) {
   const images = (post.detailImages ?? []).filter((src) => src && src !== post.image && src !== post.backgroundImage);
   const facts = (post.facts ?? []).filter((item) => item.label.trim() || item.value.trim());
   const tags = (post.tags ?? []).map((tag) => tag.replace(/^#+/, "").trim()).filter(Boolean);
   const paragraphs = post.body.map((line) => line.trim()).filter(Boolean);
+  const hasLink = Boolean(post.link?.label.trim() && post.link.href.trim());
   return (
-    <aside className="border border-[#eaeaea] bg-white lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-      <div className="border-b border-[#eaeaea] px-4 py-3">
-        <p className="text-sm font-medium">소식 미리보기</p>
-        <p className="mt-1 text-[11px] leading-5 text-[#8a8a8a]">상세 화면에 보이는 모습입니다. 저장 전에도 바로 반영됩니다.</p>
-      </div>
-      <article className="p-4">
-        <p className="text-xs text-[#6e6e73]">소식 목록</p>
-        <div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h2 className="text-2xl font-medium leading-tight">{post.title || "제목"}</h2>
+    <article className="p-4">
+      <p className="text-[10px] tracking-[0.16em] text-[#8a8a8a]">소식 상세</p>
+      <p className="btn-secondary mt-4 w-fit">소식 목록</p>
+      <div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <Hot spot="title" mark="상세 제목" active={spot} onPick={onPick}>
+          <h2 className="text-2xl font-medium leading-tight">{post.title || <Empty>제목</Empty>}</h2>
+        </Hot>
+        <Hot spot="category" mark="상세 분류" active={spot} onPick={onPick}>
           <p className="text-sm text-[#6e6e73]">{post.category}</p>
-        </div>
-        <p className="mt-2 text-sm text-[#6e6e73]">{post.date || "날짜"}</p>
-        {post.summary ? <p className="mt-3 text-sm leading-6 text-[#6e6e73]">{post.summary}</p> : null}
-        {tags.length > 0 ? <p className="mt-3 text-sm text-[#6e6e73]">{tags.map((tag) => `#${tag}`).join("  ")}</p> : null}
-        <div className="mt-6 space-y-3">
+        </Hot>
+      </div>
+      <Hot spot="date" mark="상세 날짜" active={spot} onPick={onPick} className="mt-2">
+        <p className="text-sm text-[#6e6e73]">{post.date || <Empty>날짜</Empty>}</p>
+      </Hot>
+      <Hot spot="summary" mark="상세 요약" active={spot} onPick={onPick} className="mt-3">
+        <p className="text-sm leading-6 text-[#6e6e73]">{post.summary || <Empty>요약</Empty>}</p>
+      </Hot>
+      <Hot spot="tags" mark="태그" active={spot} onPick={onPick} className="mt-3">
+        <p className="text-sm text-[#6e6e73]">{tags.length > 0 ? tags.map((tag) => `#${tag}`).join("  ") : <Empty>#태그</Empty>}</p>
+      </Hot>
+      <div className="mt-6 space-y-3">
+        <Hot spot="image" mark="상세 첫 사진" active={spot} onPick={onPick}>
           {post.image ? (
             <div className="overflow-hidden rounded-[22px] bg-[#f5f5f7] p-3">
               <AssetView src={post.image} alt="" className="detail-photo block h-auto w-full" />
             </div>
-          ) : null}
+          ) : (
+            <p className="rounded-[22px] border border-dashed border-[#d5d5d5] p-4 text-center text-xs text-[#b5b5b5]">목록 썸네일이 여기에 잘리지 않고 나옵니다</p>
+          )}
+        </Hot>
+        <Hot spot="body" mark="본문" active={spot} onPick={onPick}>
           <div className="space-y-3 rounded-[22px] bg-[#f5f5f7] p-4 text-sm leading-7">
-            {paragraphs.length > 0 ? paragraphs.map((line) => <p key={line}>{line}</p>) : <p className="text-[#b5b5b5]">본문</p>}
+            {paragraphs.length > 0 ? paragraphs.map((line, index) => <p key={`${line}-${index}`}>{line}</p>) : <Empty>본문</Empty>}
           </div>
-          {facts.length > 0 || (post.link?.label && post.link.href) ? (
-            <div className="rounded-[22px] bg-[#f5f5f7] p-4">
-              {facts.length > 0 ? (
-                <dl>
-                  {facts.map((item) => (
-                    <div key={item.id} className="border-b border-[#e5e5ea] py-2 text-sm last:border-b-0">
-                      <dt className="text-xs text-[#6e6e73]">{item.label || "항목"}</dt>
-                      <dd>{item.value || "내용"}</dd>
-                    </div>
-                  ))}
-                </dl>
-              ) : null}
-              {post.link?.label && post.link.href ? (
-                <p className={`${facts.length > 0 ? "mt-3" : ""} inline-block bg-[#111111] px-4 py-2 text-xs text-white`}>{post.link.label}</p>
-              ) : null}
-            </div>
-          ) : null}
-          {images.map((src, index) => (
-            <div key={`${src}-${index}`} className="overflow-hidden rounded-[22px] bg-[#f5f5f7] p-3">
-              <AssetView src={src} alt="" className="detail-photo block h-auto w-full" />
-            </div>
-          ))}
+        </Hot>
+        <div className="space-y-3 rounded-[22px] bg-[#f5f5f7] p-4">
+          <Hot spot="facts" mark="핵심 안내" active={spot} onPick={onPick}>
+            {facts.length > 0 ? (
+              <dl>
+                {facts.map((item) => (
+                  <div key={item.id} className="border-b border-[#e5e5ea] py-2 text-sm last:border-b-0">
+                    <dt className="text-xs text-[#6e6e73]">{item.label || "항목"}</dt>
+                    <dd className="whitespace-pre-line">{item.value || "내용"}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p className="text-xs text-[#b5b5b5]">핵심 안내 · 일정, 장소처럼 항목과 내용</p>
+            )}
+          </Hot>
+          <Hot spot="link" mark="바로가기 버튼" active={spot} onPick={onPick}>
+            {hasLink ? (
+              <p className="inline-block bg-[#111111] px-4 py-2 text-xs text-white">{post.link?.label}</p>
+            ) : (
+              <p className="inline-block border border-dashed border-[#d5d5d5] px-4 py-2 text-xs text-[#b5b5b5]">바로가기 버튼</p>
+            )}
+          </Hot>
         </div>
-      </article>
-    </aside>
+        <Hot spot="detailImages" mark="상세 사진" active={spot} onPick={onPick} className="space-y-3">
+          {images.length > 0 ? (
+            images.map((src, index) => (
+              <div key={`${src}-${index}`} className="overflow-hidden rounded-[22px] bg-[#f5f5f7] p-3">
+                <AssetView src={src} alt="" className="detail-photo block h-auto w-full" />
+              </div>
+            ))
+          ) : (
+            <p className="rounded-[22px] border border-dashed border-[#d5d5d5] p-4 text-center text-xs text-[#b5b5b5]">상세 본문 이미지가 맨 아래에 차례로 나옵니다</p>
+          )}
+        </Hot>
+      </div>
+      <p className="mt-4 text-[11px] leading-5 text-[#8a8a8a]">점선 칸은 비어 있을 때만 보이는 자리 표시이고, 방문자 화면에는 나오지 않습니다.</p>
+    </article>
   );
 }

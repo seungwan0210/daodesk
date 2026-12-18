@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { ImageField } from "@/components/ImageField";
 import { VideoThumb } from "@/components/VideoThumb";
 import { inputClass, primaryButtonClass } from "@/components/formStyles";
-import { clearVideoFile, saveVideoFile } from "@/lib/media-store";
+import { clearVideoFile, loadVideoUrl, saveVideoFile } from "@/lib/media-store";
 import { createId } from "@/lib/runtime";
 import { fetchYouTubeTitle, isPlaceholderTitle, isYouTubeUrl } from "@/lib/youtube-title";
 import {
+  SITE_SETTINGS_EVENT,
   createDefaultSettings,
   loadSiteSettings,
   saveSiteSettings,
@@ -20,30 +21,61 @@ export function MainStudio() {
   const [draft, setDraft] = useState<SiteSettings>(createDefaultSettings);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [files, setFiles] = useState<Record<string, boolean>>({});
+  const [progress, setProgress] = useState<Record<string, number>>({});
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
 
   useEffect(() => {
     setDraft(loadSiteSettings());
+    const sync = () => {
+      const ids = ["main", ...loadSiteSettings().subs.map((slot) => slot.id)];
+      setFiles(Object.fromEntries(ids.map((id) => [id, Boolean(loadVideoUrl(id))])));
+    };
+    sync();
+    window.addEventListener(SITE_SETTINGS_EVENT, sync);
+    return () => window.removeEventListener(SITE_SETTINGS_EVENT, sync);
   }, []);
+
+  function commitSlot(slotId: string, patch: Partial<VideoSlot>) {
+    const next = applySlot(draftRef.current, slotId, patch);
+    saveSiteSettings({ player: next.player, subs: next.subs });
+    setDraft(next);
+  }
 
   async function onSlotFile(slotId: string, file: File | undefined) {
     setError("");
+    setMessage("");
     if (!file) return;
-    if (!file.type.startsWith("video/")) {
+    if (!isVideoFile(file)) {
       setError("영상 파일만 올릴 수 있습니다.");
       return;
     }
+    setProgress((current) => ({ ...current, [slotId]: 0 }));
     try {
-      await saveVideoFile(file, slotId);
-      setDraft((current) => applySlot(current, slotId, { useUpload: true, uploadName: file.name, mode: "ad" }));
-      setMessage("파일을 올렸습니다. 저장을 눌러야 홈에 반영됩니다.");
+      await saveVideoFile(file, slotId, (percent) => setProgress((current) => ({ ...current, [slotId]: percent })));
+      commitSlot(slotId, { useUpload: true, uploadName: file.name, mode: "ad" });
+      setMessage("영상을 올렸습니다. 전에 올린 영상 파일은 지웠습니다.");
     } catch {
       setError("영상 파일을 저장하지 못했습니다.");
+    } finally {
+      setProgress((current) => {
+        const next = { ...current };
+        delete next[slotId];
+        return next;
+      });
     }
   }
 
   async function removeSlotFile(slotId: string) {
-    await clearVideoFile(slotId);
-    setDraft((current) => applySlot(current, slotId, { useUpload: false, uploadName: "" }));
+    setError("");
+    try {
+      await clearVideoFile(slotId);
+      commitSlot(slotId, { useUpload: false, uploadName: "" });
+      setMessage("올린 영상을 내렸습니다. 저장소 파일도 지웠습니다.");
+    } catch {
+      setError("영상 파일을 지우지 못했습니다. 다시 시도해 주세요.");
+    }
   }
 
   function onSave() {
@@ -163,6 +195,8 @@ export function MainStudio() {
             onChange={(patch) => setDraft((current) => applySlot(current, "main", patch))}
             onFile={(file) => onSlotFile("main", file)}
             onRemoveFile={() => removeSlotFile("main")}
+            hasFile={Boolean(files.main) || draft.player.useUpload}
+            progress={progress.main}
           />
           {draft.subs.map((slot, index) => (
             <VideoFields
@@ -172,6 +206,8 @@ export function MainStudio() {
               onChange={(patch) => setDraft((current) => applySlot(current, slot.id, patch))}
               onFile={(file) => onSlotFile(slot.id, file)}
               onRemoveFile={() => removeSlotFile(slot.id)}
+              hasFile={Boolean(files[slot.id]) || slot.useUpload}
+              progress={progress[slot.id]}
             />
           ))}
         </div>
@@ -183,6 +219,11 @@ export function MainStudio() {
       </button>
     </div>
   );
+}
+
+function isVideoFile(file: File) {
+  if (file.type.startsWith("video/")) return true;
+  return /\.(mp4|webm|ogg|mov|m4v)$/i.test(file.name);
 }
 
 function applySlot(current: SiteSettings, slotId: string, patch: Partial<VideoSlot>): SiteSettings {
@@ -210,7 +251,11 @@ function VideoFields({
   onChange,
   onFile,
   onRemoveFile,
+  hasFile,
+  progress,
 }: {
+  hasFile: boolean;
+  progress?: number;
   heading: string;
   value: Pick<VideoSlot, "mode" | "videoUrl" | "soopUrl" | "uploadName"> & {
     title?: string;
@@ -227,6 +272,13 @@ function VideoFields({
     { id: "live", label: "실시간 영상" },
   ];
   const [note, setNote] = useState("");
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const uploading = progress !== undefined;
+  const stored: Record<PlayerMode, boolean> = {
+    popular: Boolean(value.videoUrl.trim()),
+    ad: hasFile,
+    live: Boolean(value.soopUrl.trim()),
+  };
   const request = useRef(0);
   const filledUrl = useRef("");
   const onChangeRef = useRef(onChange);
@@ -309,47 +361,101 @@ function VideoFields({
             className={value.mode === mode.id ? "bg-[#111111] px-3 py-1.5 text-white" : "border border-[#111111] px-3 py-1.5"}
           >
             {mode.label}
+            <span className={`ml-1.5 text-[10px] ${value.mode === mode.id ? "text-white/70" : "text-[#8a8a8a]"}`}>{stored[mode.id] ? "있음" : "비어 있음"}</span>
           </button>
         ))}
       </div>
+      <p className="mt-2 text-xs leading-5 text-[#8a8a8a]">
+        고른 방식 하나만 홈에 나옵니다. 다른 방식에 넣어 둔 주소나 파일은 그대로 보관되어, 다시 고르면 바로 씁니다. 방식을 바꾼 뒤에는 아래 저장을 눌러 주세요.
+      </p>
       {value.mode === "live" ? (
-        <label className="mt-4 block text-sm">
-          SOOP 방송 주소
-          <input
-            value={value.soopUrl}
-            onChange={(event) => onChange({ soopUrl: event.target.value })}
-            placeholder="https://play.sooplive.co.kr/아이디/방송번호"
-            className={inputClass}
-          />
-        </label>
+        <div className="mt-4">
+          <label className="block text-sm">
+            SOOP 방송 주소
+            <input
+              value={value.soopUrl}
+              onChange={(event) => onChange({ soopUrl: event.target.value })}
+              placeholder="https://play.sooplive.co.kr/아이디/방송번호"
+              className={inputClass}
+            />
+          </label>
+          {value.soopUrl.trim() ? (
+            <button type="button" className="mt-2 text-xs underline" onClick={() => onChange({ soopUrl: "" })}>
+              SOOP 주소 비우기
+            </button>
+          ) : null}
+        </div>
       ) : value.mode === "ad" ? (
         <>
           <label className="mt-4 block text-sm">
-            영상 파일
-            <input type="file" accept="video/*" onChange={(event) => onFile(event.target.files?.[0])} className="mt-2 block text-xs" />
-            <span className="mt-2 block text-xs leading-5 text-[#8a8a8a]">권장 가로 16:9. 이 브라우저에만 저장되며, 10초 이동과 구간 탐색은 이 파일 재생에서만 됩니다.</span>
+            {hasFile ? "다른 영상으로 바꾸기" : "영상 파일"}
+            <input
+              type="file"
+              accept="video/*"
+              disabled={uploading}
+              onChange={(event) => {
+                onFile(event.target.files?.[0]);
+                event.target.value = "";
+              }}
+              className="mt-2 block text-xs"
+            />
+            <span className="mt-2 block text-xs leading-5 text-[#8a8a8a]">
+              권장 가로 16:9. 썸네일은 없어도 됩니다. 파일을 올리면 바로 저장되고, 바꾸면 전에 올린 파일은 자동으로 지웁니다. 긴 영상은 전송 비용이 크니 유튜브 주소를 권합니다.
+            </span>
           </label>
-          {value.uploadName ? (
-            <p className="mt-2 text-sm">
-              {value.uploadName}
-              <button type="button" className="ml-3 underline" onClick={onRemoveFile}>
-                파일 삭제
-              </button>
+          {uploading ? (
+            <div className="mt-3" role="status">
+              <div className="h-1 bg-[#eaeaea]">
+                <div className="h-1 bg-[#111111] transition-[width]" style={{ width: `${progress}%` }} />
+              </div>
+              <p className="mt-1 text-xs">올리는 중 {progress}% · 끝날 때까지 이 화면을 닫지 마세요.</p>
+            </div>
+          ) : hasFile ? (
+            <p className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+              <span>{value.uploadName || "올린 영상"}</span>
+              {confirmRemove ? (
+                <>
+                  <button
+                    type="button"
+                    className="bg-[#111111] px-3 py-1.5 text-xs text-white"
+                    onClick={() => {
+                      setConfirmRemove(false);
+                      onRemoveFile();
+                    }}
+                  >
+                    정말 내리기
+                  </button>
+                  <button type="button" className="text-xs underline" onClick={() => setConfirmRemove(false)}>
+                    취소
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="border border-[#111111] px-3 py-1.5 text-xs" onClick={() => setConfirmRemove(true)}>
+                  영상 내리기
+                </button>
+              )}
             </p>
           ) : (
             <p className="mt-2 text-xs text-[#8a8a8a]">파일을 올리면 이 칸에서 재생됩니다.</p>
           )}
         </>
       ) : (
-        <label className="mt-4 block text-sm">
-          인기영상 주소
-          <input
-            value={value.videoUrl}
-            onChange={(event) => onChange({ videoUrl: event.target.value })}
-            placeholder="YouTube 주소 또는 영상 파일 주소"
-            className={inputClass}
-          />
-        </label>
+        <div className="mt-4">
+          <label className="block text-sm">
+            인기영상 주소
+            <input
+              value={value.videoUrl}
+              onChange={(event) => onChange({ videoUrl: event.target.value })}
+              placeholder="YouTube 주소 또는 영상 파일 주소"
+              className={inputClass}
+            />
+          </label>
+          {value.videoUrl.trim() ? (
+            <button type="button" className="mt-2 text-xs underline" onClick={() => onChange(titleLocked === true ? { videoUrl: "" } : { videoUrl: "", title: "", titleLocked: false })}>
+              유튜브 주소 비우기
+            </button>
+          ) : null}
+        </div>
       )}
       <ImageField
         label="썸네일"

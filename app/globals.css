@@ -104,7 +104,7 @@ h4 {
 
 .overview-panel.is-armed:not(.is-shown) .overview-copy,
 .overview-panel.is-armed:not(.is-shown) .overview-media,
-.overview-panel.is-armed:not(.is-shown) .overview-cta {
+.overview-panel.is-armed:not(.is-shown) .overview-cta-wrap {
   opacity: 0;
   transform: translateY(72px);
 }
@@ -121,14 +121,8 @@ h4 {
   animation: overview-rise 1.25s var(--ease) 0.1s both;
 }
 
-.overview-panel.is-armed.is-shown .overview-cta {
+.overview-panel.is-armed.is-shown .overview-cta-wrap {
   animation: overview-rise 1.05s var(--ease) 0.18s both;
-}
-
-.overview-panel.is-shown .overview-cta:hover {
-  animation: none;
-  opacity: 1;
-  transform: translateY(-3px);
 }
 
 .overview-panel {
@@ -508,6 +502,7 @@ button[class~="hover:underline"]:hover {
   .motion-rise,
   .rise,
   .overview-cta,
+  .overview-cta-wrap,
   .overview-copy,
   .overview-media,
   .row-lift,
@@ -526,6 +521,7 @@ button[class~="hover:underline"]:hover {
   }
 
   .overview-cta,
+  .overview-cta-wrap,
   .overview-copy,
   .overview-media,
   .motion-rise {

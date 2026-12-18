@@ -226,6 +226,8 @@ export type Copy = {
     skipForward: string;
     soundOn: string;
     soundOff: string;
+    captionsOn: string;
+    captionsOff: string;
     volume: string;
     fullscreen: string;
     exitFullscreen: string;

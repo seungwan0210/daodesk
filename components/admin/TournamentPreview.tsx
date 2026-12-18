@@ -249,7 +249,7 @@ function DetailView({
         </Hot>
       </div>
       <div className={stacked ? "flex flex-col gap-4 p-4" : "grid grid-cols-[minmax(0,1fr)_220px] items-start gap-4 p-4"}>
-      <div className={stacked ? "order-2" : ""}>
+      <div className={stacked ? "order-1" : ""}>
         <dl className="space-y-2 text-sm">
           <Fact spot="date" mark="상세 일정" label="일정" value={tournament.dateLabel} active={spot} onPick={onPick} />
           <Fact spot="opens" mark="엔트리 시작" label="엔트리 시작" value={formatDeadline(tournament.entryOpensAt)} active={spot} onPick={onPick} />
@@ -270,8 +270,8 @@ function DetailView({
           )}
         </div>
       </div>
-      <div className={stacked ? "order-1 rounded-[22px] bg-[#f5f5f7] p-4" : "rounded-[22px] bg-[#f5f5f7] p-4"}>
-        <p className="text-[10px] tracking-[0.16em] text-[#8a8a8a]">우측 신청 패널</p>
+      <div className={stacked ? "order-2 rounded-[22px] bg-[#f5f5f7] p-4" : "rounded-[22px] bg-[#f5f5f7] p-4"}>
+        <p className="text-[10px] tracking-[0.16em] text-[#8a8a8a]">{stacked ? "맨 아래 신청 패널" : "우측 신청 패널"}</p>
         <h3 className="mt-2 text-base font-medium">엔트리 신청</h3>
         {tournament.status === "마감" || tournament.status === "종료" || tournament.status === "예정" ? (
           <p className="mt-3 border border-[#111111] bg-[#f7f7f7] p-3 text-xs leading-5">

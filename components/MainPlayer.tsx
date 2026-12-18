@@ -5,7 +5,7 @@ import { Placeholder } from "@/components/Placeholder";
 import { useLocale } from "@/components/useLocale";
 import { VideoThumb } from "@/components/VideoThumb";
 import { resolveEmbed } from "@/lib/embed";
-import { loadVideoFile } from "@/lib/media-store";
+import { loadVideoFile, loadVideoUrl } from "@/lib/media-store";
 import type { PlayerMode, SiteSettings, VideoSlot } from "@/lib/site-settings";
 import { isPlaceholderTitle } from "@/lib/youtube-title";
 
@@ -15,9 +15,21 @@ export function MainPlayer({ settings }: { settings: SiteSettings }) {
   const slots = [main, ...settings.subs];
   const original = slots.map((slot) => slot.id).join("|");
   const [order, setOrder] = useState(slots.map((slot) => slot.id));
+  const [fileReady, setFileReady] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     setOrder(original.split("|"));
+  }, [original]);
+
+  useEffect(() => {
+    const sync = () => {
+      const next: Record<string, boolean> = {};
+      for (const id of original.split("|")) next[id] = Boolean(loadVideoUrl(id));
+      setFileReady(next);
+    };
+    sync();
+    window.addEventListener("darts-portal-site-settings", sync);
+    return () => window.removeEventListener("darts-portal-site-settings", sync);
   }, [original]);
 
   const byId = new Map(slots.map((slot) => [slot.id, slot]));
@@ -63,7 +75,7 @@ export function MainPlayer({ settings }: { settings: SiteSettings }) {
       </div>
       <ul className="scroll-strip mt-3 flex gap-3 overflow-x-auto sm:mt-4 sm:grid sm:grid-cols-4 sm:overflow-visible">
         {rest.map((slot) => {
-          const ready = slotHasMedia(slot);
+          const ready = slotHasMedia(slot, fileReady[slot.id]);
           const label = slotLabel(slot, t.player);
           return (
             <li key={slot.id} className="w-[46%] shrink-0 sm:w-auto">
@@ -117,9 +129,20 @@ function primeMuted(node: HTMLVideoElement | null) {
   node.muted = true;
 }
 
-function slotHasMedia(slot: VideoSlot) {
+function silenceCaptions(node: HTMLVideoElement | null) {
+  if (!node) return;
+  const hide = () => {
+    for (let index = 0; index < node.textTracks.length; index += 1) {
+      node.textTracks[index].mode = "disabled";
+    }
+  };
+  hide();
+  node.textTracks.onaddtrack = hide;
+}
+
+function slotHasMedia(slot: VideoSlot, hasFile = false) {
   if (slot.mode === "live") return Boolean(slot.soopUrl.trim());
-  if (slot.mode === "ad") return slot.useUpload || Boolean(slot.videoUrl.trim());
+  if (slot.mode === "ad") return slot.useUpload || hasFile;
   return Boolean(slot.videoUrl.trim());
 }
 
@@ -138,9 +161,25 @@ function SlotStage({
 }) {
   const { t } = useLocale();
   const [fileUrl, setFileUrl] = useState<string | null>(null);
+  const [fileTick, setFileTick] = useState(0);
 
   useEffect(() => {
-    if (slot.mode !== "ad" || !slot.useUpload) {
+    const sync = () => setFileTick((count) => count + 1);
+    window.addEventListener("darts-portal-site-settings", sync);
+    return () => window.removeEventListener("darts-portal-site-settings", sync);
+  }, []);
+
+  useEffect(() => {
+    if (slot.mode !== "ad") {
+      setFileUrl(null);
+      return;
+    }
+    const remote = loadVideoUrl(slot.id);
+    if (remote) {
+      setFileUrl(remote);
+      return;
+    }
+    if (!slot.useUpload) {
       setFileUrl(null);
       return;
     }
@@ -159,14 +198,14 @@ function SlotStage({
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [slot.id, slot.mode, slot.useUpload, slot.uploadName]);
+  }, [slot.id, slot.mode, slot.useUpload, slot.uploadName, fileTick]);
 
   if (slot.mode === "live") return <SoopStage url={slot.soopUrl} frameRef={frameRef} />;
   if (slot.mode === "ad" && fileUrl) {
     return <MediaStage kind="file" src={fileUrl} title={slotLabel(slot, t.player)} />;
   }
   if (slot.mode === "ad") {
-    if (slot.useUpload) return <EmptyStage text={t.player.missingFile} />;
+    if (slot.useUpload || fileUrl) return <EmptyStage text={t.player.missingFile} />;
     return slot.thumbnail.trim() ? (
       <VideoThumb custom={slot.thumbnail} pageUrl="" alt={slotLabel(slot, t.player)} />
     ) : (
@@ -290,6 +329,7 @@ function autoplaySrc(src: string, chromeless: boolean) {
     url.searchParams.set("enablejsapi", "1");
     url.searchParams.set("rel", "0");
     url.searchParams.set("iv_load_policy", "3");
+    url.searchParams.set("cc_load_policy", "0");
     url.searchParams.set("controls", chromeless ? "0" : "1");
     url.searchParams.set("fs", chromeless ? "0" : "1");
     return url.toString();
@@ -313,8 +353,19 @@ function MediaStage({ kind, src, title }: { kind: "file" | "youtube"; src: strin
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [full, setFull] = useState(false);
   const [chromeless, setChromeless] = useState(false);
+  const [captions, setCaptions] = useState(false);
   const frameSrc = kind === "youtube" ? autoplaySrc(src, chromeless) : src;
   const play = usePlayback(kind, frameSrc, videoRef, frameRef);
+
+  useEffect(() => {
+    setCaptions(false);
+  }, [frameSrc]);
+
+  function toggleCaptions() {
+    const next = !captions;
+    setCaptions(next);
+    commandYouTube(frameRef.current, next ? "loadModule" : "unloadModule", ["captions"]);
+  }
 
   useEffect(() => {
     if (kind !== "youtube") return;
@@ -347,12 +398,17 @@ function MediaStage({ kind, src, title }: { kind: "file" | "youtube"; src: strin
             ref={(node) => {
               videoRef.current = node;
               primeMuted(node);
+              silenceCaptions(node);
             }}
             src={src}
             autoPlay
             loop
             playsInline
-            onPlay={(event) => primeMuted(event.currentTarget)}
+            onPlay={(event) => {
+              primeMuted(event.currentTarget);
+              silenceCaptions(event.currentTarget);
+            }}
+            onLoadedMetadata={(event) => silenceCaptions(event.currentTarget)}
             className="absolute inset-0 h-full w-full bg-black"
           />
         ) : (
@@ -377,6 +433,8 @@ function MediaStage({ kind, src, title }: { kind: "file" | "youtube"; src: strin
         onSeek={(value) => seekPlayback(kind, videoRef.current, frameRef.current, value)}
         onSkip={(delta) => skipFile(videoRef.current, delta)}
         onVolume={(value) => volumePlayback(kind, videoRef.current, frameRef.current, value)}
+        captions={kind === "youtube" ? captions : undefined}
+        onCaptions={toggleCaptions}
         onFullscreen={toggleFull}
       />
     </div>
@@ -393,6 +451,8 @@ function PlaybackBar({
   onSeek,
   onSkip,
   onVolume,
+  captions,
+  onCaptions,
   onFullscreen,
 }: {
   className?: string;
@@ -404,6 +464,8 @@ function PlaybackBar({
   onSeek: (value: number) => void;
   onSkip?: (delta: number) => void;
   onVolume: (value: number) => void;
+  captions?: boolean;
+  onCaptions?: () => void;
   onFullscreen: () => void;
 }) {
   const { t } = useLocale();
@@ -438,6 +500,17 @@ function PlaybackBar({
             className="h-1 w-16 shrink-0 accent-white"
           />
         </>
+      ) : null}
+      {captions !== undefined ? (
+        <button
+          type="button"
+          onClick={onCaptions}
+          aria-pressed={captions}
+          aria-label={captions ? t.player.captionsOff : t.player.captionsOn}
+          className={`inline-flex h-7 shrink-0 items-center justify-center border px-1.5 text-[10px] font-semibold tracking-wide ${captions ? "border-white bg-white text-[#111111]" : "border-white/60 text-white"}`}
+        >
+          CC
+        </button>
       ) : null}
       <button type="button" onClick={onFullscreen} className="inline-flex h-7 w-7 shrink-0 items-center justify-center" aria-label={full ? t.player.exitFullscreen : t.player.fullscreen}>
         {full ? <ExitFullIcon /> : <FullIcon />}
