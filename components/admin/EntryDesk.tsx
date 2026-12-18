@@ -10,7 +10,7 @@ import { useSiteSettings } from "@/components/useSiteSettings";
 import { catalogTournaments } from "@/lib/catalog";
 import { ENTRIES_EVENT, loadEntries } from "@/lib/entries";
 import { hashPassword } from "@/lib/community";
-import { removeEntry, resetEntries, saveEntry, togglePayment } from "@/lib/entryService";
+import { removeEntry, resetEntries, saveEntry, sheetResultText, togglePayment } from "@/lib/entryService";
 import { formatDateTime } from "@/lib/format";
 import { downloadCsv, toSheetText } from "@/lib/sheet";
 import { loadSiteSettings, saveSiteSettings } from "@/lib/site-settings";
@@ -129,9 +129,12 @@ export function EntryDesk({ lockedTournamentId }: { lockedTournamentId?: string 
                 type="button"
                 className="rounded-full bg-red px-3 py-1.5 text-sm font-bold text-white"
                 onClick={() => {
-                  setEntries(resetEntries());
-                  setConfirmReset(false);
-                  setPendingDelete(null);
+                  void resetEntries().then(({ entries: next, sheet }) => {
+                    setEntries(next);
+                    setConfirmReset(false);
+                    setPendingDelete(null);
+                    notify(sheetResultText(sheet));
+                  });
                 }}
               >
                 전체 삭제
@@ -168,7 +171,11 @@ export function EntryDesk({ lockedTournamentId }: { lockedTournamentId?: string 
               }
               saveSiteSettings({ sheetWebhookUrl: url });
               setSheetUrl(loadSiteSettingsUrl());
-              notify(url ? "시트 주소를 저장했습니다." : "시트 주소를 지웠습니다.");
+              notify(
+                url
+                  ? "시트 주소를 이 브라우저에 저장했습니다. 이후 신청은 이 주소로 보내기를 시도합니다. 시트 응답은 확인할 수 없습니다."
+                  : "시트 주소를 지웠습니다. 이후 접수는 이 브라우저에만 저장됩니다.",
+              );
             }}
           />
         )}
@@ -276,23 +283,20 @@ export function EntryDesk({ lockedTournamentId }: { lockedTournamentId?: string 
                         return;
                       }
                       const passwordHash = /^\d{4}$/.test(editing.pin) ? await hashPassword(editing.pin) : undefined;
-                      setEntries(
-                        saveEntry(entry.id, {
-                          name: editing.name,
-                          englishName: editing.englishName,
-                          phone: editing.phone,
-                          email: editing.email,
-                          cardNumber: editing.cardNumber.replace(/\D/g, ""),
-                          paid: editing.paid,
-                          extras: editing.extras,
-                          passwordHash,
-                        }),
-                      );
+                      const saved = await saveEntry(entry.id, {
+                        name: editing.name,
+                        englishName: editing.englishName,
+                        phone: editing.phone,
+                        email: editing.email,
+                        cardNumber: editing.cardNumber.replace(/\D/g, ""),
+                        paid: editing.paid,
+                        extras: editing.extras,
+                        passwordHash,
+                      });
+                      setEntries(saved.entries);
                       setEditing(null);
                       notify(
-                        editing.pin
-                          ? `저장했습니다. 새 비밀번호는 ${editing.pin}입니다. 참가자에게 이 번호를 알려 주세요.`
-                          : "참가자 정보를 수정했습니다.",
+                        `${editing.pin ? `저장했습니다. 새 비밀번호는 ${editing.pin}입니다. 참가자에게 이 번호를 알려 주세요.` : "참가자 정보를 수정했습니다."} ${sheetResultText(saved.sheet)}`,
                       );
                     }}
                   />
@@ -300,7 +304,12 @@ export function EntryDesk({ lockedTournamentId }: { lockedTournamentId?: string 
                   <EntrySummary
                     no={orderNo((currentPage - 1) * pageSize + index, filtered.length)}
                     entry={entry}
-                    onPaid={() => setEntries(togglePayment(entry.id, !entry.paid))}
+                    onPaid={() => {
+                      void togglePayment(entry.id, !entry.paid).then(({ entries: next, sheet }) => {
+                        setEntries(next);
+                        notify(sheetResultText(sheet));
+                      });
+                    }}
                   />
                 )}
                 {editing?.id === entry.id || entry.extras.length === 0 ? null : (
@@ -336,9 +345,12 @@ export function EntryDesk({ lockedTournamentId }: { lockedTournamentId?: string 
                         type="button"
                         className="text-xs underline"
                         onClick={() => {
-                          setEntries(removeEntry(entry.id));
-                          setPendingDelete(null);
-                          setEditing(null);
+                          void removeEntry(entry.id).then(({ entries: next, sheet }) => {
+                            setEntries(next);
+                            setPendingDelete(null);
+                            setEditing(null);
+                            notify(sheetResultText(sheet));
+                          });
                         }}
                       >
                         정말 삭제
@@ -555,7 +567,7 @@ function EntryEditor({
         />
       </label>
       <p className="text-xs leading-5 text-[#8a8a8a]">
-        신청할 때 넣은 비밀번호는 저장되지 않아 다시 보여줄 수 없습니다. 새 4자리를 만든 뒤 저장하면 그 번호로 엔트리 확인이 됩니다. 이름, 영문명, 연락처, 이메일, 카드번호는 이 화면에서 그대로 볼 수 있습니다.
+        신청할 때 넣은 비밀번호는 저장되지 않아 다시 보여줄 수 없습니다. 새 4자리를 만든 뒤 저장하면 그 번호로 참가 확인이 됩니다. 이름, 영문명, 연락처, 이메일, 카드번호는 이 화면에서 그대로 볼 수 있습니다.
       </p>
       <button type="button" className={ghostButtonClass} onClick={() => onChange({ ...draft, pin: makePin() })}>
         임시 비밀번호 만들기
@@ -629,7 +641,7 @@ function SheetUrlField({
         />
       </label>
       <p className="mt-2 text-xs leading-5 text-[#8a8a8a]">
-        주소를 저장하면 신청, 수정, 삭제, 입금 체크가 이 브라우저와 함께 시트로도 전달됩니다. 화면은 30명씩 넘기고, 시트와 CSV는 걸러진 명단 전체를 받습니다. 비우면 이 브라우저에만 저장됩니다.
+        접수는 먼저 이 브라우저에 저장됩니다. 주소를 저장하면 신청, 수정, 삭제, 입금 체크를 시트로 보내기를 시도합니다. 브라우저가 시트 응답을 읽지 못하므로, 도착 여부는 시트에서 확인하세요. 화면은 30명씩 넘기고, 시트와 CSV는 걸러진 명단 전체를 받습니다. 비우면 이 브라우저에만 저장됩니다.
       </p>
       <button type="button" className={`mt-4 ${ghostButtonClass}`} onClick={onSave}>
         시트 주소 저장

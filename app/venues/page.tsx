@@ -1,7 +1,7 @@
 import { VenueBoard } from "@/components/VenueBoard";
 
 export const metadata = {
-  title: "업장 소개",
+  title: "매장 안내",
 };
 
 export default function VenuesPage() {

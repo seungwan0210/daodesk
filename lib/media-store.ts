@@ -1,3 +1,4 @@
+import { deleteRemoteAsset } from "@/lib/remote-media";
 import { createId } from "@/lib/runtime";
 
 const DB_NAME = "darts-portal-media";
@@ -19,7 +20,8 @@ export function loadVideoFile(slotId = "main"): Promise<Blob | null> {
   return loadBlob(videoStoreKey(slotId));
 }
 
-export function clearVideoFile(slotId = "main") {
+export async function clearVideoFile(slotId = "main") {
+  await deleteRemoteAsset(`video-${slotId}`);
   return deleteBlob(videoStoreKey(slotId));
 }
 
@@ -44,9 +46,11 @@ export async function putAsset(file: Blob) {
   return `asset:${id}`;
 }
 
-export function deleteAsset(ref: string) {
-  if (!ref.startsWith("asset:")) return Promise.resolve();
-  return deleteBlob(ref.slice("asset:".length));
+export async function deleteAsset(ref: string) {
+  if (!ref.startsWith("asset:")) return;
+  const id = ref.slice("asset:".length);
+  await deleteRemoteAsset(id);
+  await deleteBlob(id);
 }
 
 export function loadAsset(ref: string) {

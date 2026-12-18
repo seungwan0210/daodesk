@@ -21,6 +21,7 @@
   --font-display: "Space Grotesk", Inter, sans-serif;
 }
 
+html,
 body {
   overflow-x: clip;
   background: #ffffff;
@@ -70,6 +71,80 @@ h4 {
   animation: rise 0.62s var(--ease) both;
 }
 
+@keyframes overview-cta {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.overview-cta {
+  transition: transform 0.45s var(--ease), box-shadow 0.45s var(--ease), background-color 0.45s var(--ease);
+}
+
+.overview-cta:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 24px rgba(17, 17, 17, 0.16);
+}
+
+@keyframes overview-rise {
+  from {
+    opacity: 0;
+    transform: translateY(72px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.overview-panel.is-armed:not(.is-shown) .overview-copy,
+.overview-panel.is-armed:not(.is-shown) .overview-media,
+.overview-panel.is-armed:not(.is-shown) .overview-cta {
+  opacity: 0;
+  transform: translateY(72px);
+}
+
+.overview-panel.is-armed.is-shown .overview-copy {
+  animation: overview-rise 1.15s var(--ease) both;
+}
+
+.overview-panel.is-armed.is-shown .overview-copy-late {
+  animation-delay: 0.08s;
+}
+
+.overview-panel.is-armed.is-shown .overview-media {
+  animation: overview-rise 1.25s var(--ease) 0.1s both;
+}
+
+.overview-panel.is-armed.is-shown .overview-cta {
+  animation: overview-rise 1.05s var(--ease) 0.18s both;
+}
+
+.overview-panel.is-shown .overview-cta:hover {
+  animation: none;
+  opacity: 1;
+  transform: translateY(-3px);
+}
+
+.overview-panel {
+  width: calc(100% + 2rem);
+  margin-left: -1rem;
+  margin-right: -1rem;
+}
+
+@media (min-width: 640px) {
+  .overview-panel {
+    width: calc(100% + 4rem);
+    margin-left: -2rem;
+    margin-right: -2rem;
+  }
+}
+
 @keyframes lift {
   from {
     transform: translateY(12px);
@@ -79,7 +154,7 @@ h4 {
   }
 }
 
-.motion-rise.is-in,
+.motion-rise.is-in:not(:has(.overview-panel)),
 .motion-rise.is-in .slide-rail > li {
   animation: lift 0.62s var(--ease);
 }
@@ -110,14 +185,26 @@ h4 {
 .media-frame img,
 .news-cover img,
 .gate-tile img {
-  object-fit: contain;
+  object-fit: cover;
+  object-position: center center;
   transition: transform 0.7s var(--ease);
 }
 
-.group:hover .media-frame img,
+.media-frame[data-focus="top"] img {
+  object-position: center top;
+}
+
+.venue-frame img,
+.detail-photo,
+.media-frame[data-fit="contain"] img {
+  object-fit: contain;
+  object-position: center center;
+}
+
+.group:hover .media-frame:not([data-fit="contain"]) img,
 .group:hover .news-cover img,
 .group:hover .gate-tile img,
-.media-frame:hover img {
+.media-frame:not([data-fit="contain"]):hover img {
   transform: scale(1.04);
 }
 
@@ -287,7 +374,8 @@ button[class~="hover:underline"]:hover {
 }
 
 .gate-tile img {
-  object-fit: contain;
+  object-fit: cover;
+  object-position: center center;
 }
 
 .news-cover,
@@ -298,9 +386,14 @@ button[class~="hover:underline"]:hover {
 }
 
 .news-cover img,
-.news-banner img,
+.news-banner img {
+  object-fit: cover;
+  object-position: center center;
+}
+
 .venue-frame img {
   object-fit: contain;
+  object-position: center center;
 }
 
 .venue-frame img {
@@ -381,6 +474,28 @@ button[class~="hover:underline"]:hover {
   background: linear-gradient(180deg, rgba(17, 17, 17, 0.18) 0%, rgba(17, 17, 17, 0.08) 42%, rgba(17, 17, 17, 0.78) 100%);
 }
 
+@media (min-width: 1024px) {
+  .detail-page {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - var(--site-header-h, 7.5rem));
+    overflow: hidden;
+    padding-top: 1.5rem;
+    padding-bottom: 1rem;
+  }
+
+  .detail-split {
+    flex: 1 1 auto;
+    min-height: 0;
+    align-items: stretch;
+  }
+
+  .detail-pane {
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
+
 .slide-rail {
   scrollbar-width: none;
 }
@@ -392,6 +507,9 @@ button[class~="hover:underline"]:hover {
 @media (prefers-reduced-motion: reduce) {
   .motion-rise,
   .rise,
+  .overview-cta,
+  .overview-copy,
+  .overview-media,
   .row-lift,
   .media-frame img,
   .news-cover img,
@@ -407,7 +525,11 @@ button[class~="hover:underline"]:hover {
     transform: none !important;
   }
 
+  .overview-cta,
+  .overview-copy,
+  .overview-media,
   .motion-rise {
     opacity: 1;
+    transform: none;
   }
 }

@@ -3,7 +3,7 @@ import type { Entry } from "@/types";
 
 const STORAGE_KEY = "darts-portal-rosters";
 
-/** 공개 명단이 바뀌면 엔트리 확인 화면이 이 이벤트로 다시 읽습니다. */
+/** 공개 명단이 바뀌면 참가 확인 화면이 이 이벤트로 다시 읽습니다. */
 export const ROSTER_EVENT = "darts-portal-rosters";
 
 export const rosterFields = ["division", "name", "phone", "card"] as const;

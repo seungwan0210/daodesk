@@ -31,7 +31,7 @@ export function EntryForm({ tournament }: { tournament: Tournament }) {
   const [payMethod, setPayMethod] = useState<EntryPayment["method"]>("bank");
   const [payerName, setPayerName] = useState("");
   const [error, setError] = useState("");
-  const [submitted, setSubmitted] = useState<{ name: string; payment?: EntryPayment } | null>(null);
+  const [submitted, setSubmitted] = useState<{ name: string; payment?: EntryPayment; sheet: "local" | "attempted" | "failed" } | null>(null);
   const { locale, t } = useLocale();
   const now = useNow();
   const storedEntries = useEntries();
@@ -164,7 +164,7 @@ function updateExtra(id: string, value: string) {
         paypalNote: base.payment?.paypalNote ?? payment.paypalNote,
       };
     }
-    createEntry({
+    const { sheet } = await createEntry({
       tournamentId: tournament.id,
       tournamentTitle: base.title || tournament.title,
       name: trimmedName,
@@ -184,7 +184,7 @@ function updateExtra(id: string, value: string) {
       payment,
     });
 
-    setSubmitted({ name: trimmedName, payment });
+    setSubmitted({ name: trimmedName, payment, sheet });
     setError("");
   }
 
@@ -196,6 +196,9 @@ function updateExtra(id: string, value: string) {
           {t.form.savedBody.replace("{name}", submitted.name).replace("{title}", tournament.title)}
         </h2>
         {submitted.payment ? <PaymentReceipt payment={submitted.payment} paid={false} /> : null}
+        <p className="mt-4 text-sm leading-6 text-[#6d6d6d]">
+          {submitted.sheet === "attempted" ? t.form.sheetSent : submitted.sheet === "failed" ? t.form.sheetFailed : t.form.sheetLocal}
+        </p>
         <Link href="/entries" className={`mt-5 inline-block ${primaryButtonClass}`}>
           {t.form.savedLink}
         </Link>
@@ -217,9 +220,6 @@ function updateExtra(id: string, value: string) {
   return (
     <form onSubmit={onSubmit} noValidate>
       <h3 className="text-lg font-medium">{t.form.title}</h3>
-      <p className="mt-1 text-sm leading-6 text-muted">
-        {t.form.hint}
-      </p>
       <div className="mt-4 space-y-4">
         <label className="block text-sm font-semibold">
           {t.form.name}
@@ -264,17 +264,6 @@ function updateExtra(id: string, value: string) {
           />
         </label>
         <label className="block text-sm font-semibold">
-          {t.form.pin}
-          <input
-            value={pin}
-            onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))}
-            placeholder={t.form.pinPlaceholder}
-            inputMode="numeric"
-            autoComplete="new-password"
-            className={inputClass}
-          />
-        </label>
-        <label className="block text-sm font-semibold">
           {t.form.card}
           <input
             value={cardNumber}
@@ -282,6 +271,20 @@ function updateExtra(id: string, value: string) {
             placeholder={t.form.cardPlaceholder}
             inputMode="numeric"
             autoComplete="off"
+            className={inputClass}
+          />
+        </label>
+        <label className="block text-sm font-semibold">
+          <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            {t.form.pin}
+            <span className="text-xs font-normal text-[#6e6e73]">{t.form.pinHint}</span>
+          </span>
+          <input
+            value={pin}
+            onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))}
+            placeholder={t.form.pinPlaceholder}
+            inputMode="numeric"
+            autoComplete="new-password"
             className={inputClass}
           />
         </label>

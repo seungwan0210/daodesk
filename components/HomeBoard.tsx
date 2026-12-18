@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AssetView } from "@/components/AssetView";
 import { FadeUp } from "@/components/FadeUp";
 import { MainPlayer } from "@/components/MainPlayer";
 import { NoticeSlide } from "@/components/NoticeSlide";
-import { PhotoFrame } from "@/components/PhotoFrame";
-import { SlideRail } from "@/components/SlideRail";
+import { Placeholder } from "@/components/Placeholder";
+import { primaryButtonClass } from "@/components/formStyles";
+import { loadVideoFile } from "@/lib/media-store";
+import { venuePhotos } from "@/lib/maps";
+import { overviewVideoIds, type OverviewMedia } from "@/lib/site-settings";
 import { useLocale } from "@/components/useLocale";
 import { useEntries } from "@/components/useEntries";
 import { useNow } from "@/components/useNow";
@@ -15,7 +18,6 @@ import { useSiteSettings } from "@/components/useSiteSettings";
 import { registrationStatus } from "@/lib/capacity";
 import { catalogNews, catalogSampleNews, catalogTournaments, catalogVenues } from "@/lib/catalog";
 import { NEWS_EVENT } from "@/lib/news-store";
-import type { NewsPost, Tournament, Venue } from "@/types";
 
 export function HomeBoard() {
   const { settings } = useSiteSettings();
@@ -40,7 +42,8 @@ export function HomeBoard() {
     .filter((item) => item.status !== "종료");
   const visibleNews = ready ? catalogNews(settings, locale) : catalogSampleNews(settings, locale);
   const venues = catalogVenues(settings, locale);
-  const gate = settings.communityGate;
+  const overview = settings.overview;
+  const communityFallback = settings.communityGate.images.find((src) => src.trim()) || "";
 
   return (
     <>
@@ -49,145 +52,176 @@ export function HomeBoard() {
         <MainPlayer settings={settings} />
       </FadeUp>
       <FadeUp>
-        <section className="border-t border-[#eaeaea] py-10 sm:py-16">
-          <SectionTitle title={t.nav.tournaments} href="/tournaments" />
-          <SlideRail>
-            {tournaments.map((item) => (
-              <li key={item.id} className="w-[82%] shrink-0 snap-start sm:w-[52%] lg:w-[38%]">
-                <TournamentSlide item={item} status={t.status[item.status]} />
-              </li>
-            ))}
-          </SlideRail>
-        </section>
+        <OverviewBand
+          title={t.nav.tournaments}
+          description={overview.tournaments.description || t.home.overviewTournaments}
+          href="/tournaments"
+          action={t.home.learnMore}
+          media={overview.tournaments}
+          slotId={overviewVideoIds.tournaments}
+          fallback={tournaments[0]?.coverImage || ""}
+        />
       </FadeUp>
       <FadeUp>
-        <section className="border-t border-[#eaeaea] py-10 sm:py-16">
-          <SectionTitle title={t.nav.news} href="/news" />
-          <SlideRail>
-            {visibleNews.map((item) => (
-              <li key={item.id} className="w-[82%] shrink-0 snap-start sm:w-[52%] lg:w-[38%]">
-                <NewsSlide item={item} category={t.categories[item.category]} />
-              </li>
-            ))}
-          </SlideRail>
-        </section>
+        <OverviewBand
+          title={t.nav.news}
+          description={overview.news.description || t.home.overviewNews}
+          href="/news"
+          action={t.home.learnMore}
+          media={overview.news}
+          slotId={overviewVideoIds.news}
+          fallback={visibleNews[0]?.image || ""}
+        />
       </FadeUp>
       <FadeUp>
-        <section className="border-t border-[#eaeaea] py-10 sm:py-16">
-          <SectionTitle title={t.nav.venues} href="/venues" />
-          <SlideRail>
-            {venues.map((item) => (
-              <li key={item.id} className="w-[82%] shrink-0 snap-start sm:w-[52%] lg:w-[40%]">
-                <VenueSlide item={item} />
-              </li>
-            ))}
-          </SlideRail>
-        </section>
+        <OverviewBand
+          title={t.nav.venues}
+          description={overview.venues.description || t.home.overviewVenues}
+          href="/venues"
+          action={t.home.learnMore}
+          media={overview.venues}
+          slotId={overviewVideoIds.venues}
+          fallback={venues[0] ? venuePhotos(venues[0])[0] || "" : ""}
+        />
       </FadeUp>
       <FadeUp>
-        <CommunityGate label={gate.label} title={gate.title} href={gate.href} images={gate.images} />
+        <OverviewBand
+          title={t.nav.board}
+          description={overview.community.description || t.home.overviewBoard}
+          href="/board"
+          action={t.home.learnMore}
+          media={overview.community}
+          slotId={overviewVideoIds.community}
+          fallback={communityFallback}
+        />
       </FadeUp>
     </>
   );
 }
 
-function TournamentSlide({ item, status }: { item: Tournament; status: string }) {
-  return (
-    <Link href={`/tournaments/${item.id}`} className="group block">
-      <PhotoFrame src={item.coverImage} alt={item.title} />
-      <p className="mt-4 text-[11px] tracking-[0.18em]">{status}</p>
-      <p className="mt-2 text-lg font-medium group-hover:underline">{item.title}</p>
-    </Link>
-  );
-}
-
-function NewsSlide({ item, category }: { item: NewsPost; category: string }) {
-  return (
-    <Link href={`/news/${item.id}`} className="group block">
-      <PhotoFrame src={item.image} alt={item.title} ratio="aspect-[4/3]" />
-      <p className="mt-4 text-[11px] tracking-[0.18em] text-[#8a8a8a]">
-        {category} · {item.date}
-      </p>
-      <p className="mt-2 text-xl font-medium leading-snug group-hover:underline">{item.title}</p>
-      <p className="mt-2 text-sm leading-6 text-[#6d6d6d]">{item.summary}</p>
-    </Link>
-  );
-}
-
-function VenueSlide({ item }: { item: Venue }) {
-  if (!item.image) {
-    return (
-      <Link href="/venues" className="group flex aspect-[4/3] flex-col justify-end bg-[#f7f7f7] p-6">
-        <p className="text-[11px] tracking-[0.18em] text-[#8a8a8a]">{item.region}</p>
-        <p className="mt-4 text-2xl font-medium tracking-tight group-hover:underline">{item.name}</p>
-        <p className="mt-3 text-sm leading-6 text-[#6d6d6d]">{item.address}</p>
-      </Link>
-    );
-  }
-
-  return (
-    <Link href="/venues" className="group block">
-      <PhotoFrame src={item.image} alt={item.name} ratio="aspect-[4/3]" />
-      <p className="mt-4 text-lg font-medium group-hover:underline">{item.name}</p>
-      <p className="mt-1 text-sm text-[#6d6d6d]">{item.address}</p>
-    </Link>
-  );
-}
-
-function CommunityGate({
-  label,
+function OverviewBand({
   title,
+  description,
   href,
-  images,
+  action,
+  media,
+  slotId,
+  fallback,
 }: {
-  label: string;
   title: string;
+  description: string;
   href: string;
-  images: string[];
+  action: string;
+  media: OverviewMedia;
+  slotId: string;
+  fallback: string;
 }) {
-  const { t } = useLocale();
-  const tiles = [0, 1, 2, 3].map((index) => images[index] ?? "");
-  const className =
-    "group grid items-center gap-8 border-t border-[#eaeaea] py-10 sm:gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:py-16";
-  const body = (
-    <>
-      <div>
-        <p className="text-[11px] tracking-[0.22em] text-[#8a8a8a]">{label}</p>
-        <h2 className="mt-6 max-w-md text-4xl font-medium leading-tight tracking-tight sm:text-5xl">{title}</h2>
-        <p className="mt-8 text-[11px] tracking-[0.18em] group-hover:underline">{t.home.toBoard}</p>
-      </div>
-      <div className="grid grid-cols-2 gap-2 sm:gap-3">
-        {tiles.map((src, index) => (
-          <div key={`${src}-${index}`} className="gate-tile relative aspect-[4/3]">
-            {src ? <AssetView src={src} alt="" className="absolute inset-0 h-full w-full object-contain" /> : null}
-          </div>
-        ))}
-      </div>
-    </>
-  );
+  const panelRef = useRef<HTMLElement>(null);
 
-  if (/^https?:\/\//i.test(href)) {
-    return (
-      <a href={href} className={className}>
-        {body}
-      </a>
+  useEffect(() => {
+    const node = panelRef.current;
+    if (!node) return;
+    const fit = () => {
+      const parent = node.parentElement;
+      if (!parent) return;
+      let left = 0;
+      let current: HTMLElement | null = parent;
+      while (current) {
+        left += current.offsetLeft;
+        current = current.offsetParent as HTMLElement | null;
+      }
+      const inset = 8;
+      node.style.width = `${Math.max(0, document.documentElement.clientWidth - inset * 2)}px`;
+      node.style.marginLeft = `${inset - left}px`;
+      node.style.marginRight = "0px";
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
+
+  useEffect(() => {
+    const node = panelRef.current;
+    if (!node) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      node.classList.add("is-shown");
+      return;
+    }
+    const onScreen = node.getBoundingClientRect().top < window.innerHeight * 0.86;
+    if (onScreen) {
+      node.classList.add("is-shown");
+      return;
+    }
+    node.classList.add("is-armed");
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry?.isIntersecting) return;
+        node.classList.add("is-shown");
+        observer.disconnect();
+      },
+      { threshold: 0.22 },
     );
-  }
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
 
   return (
-    <Link href={href || "/board"} className={className}>
-      {body}
-    </Link>
+    <section ref={panelRef} className="overview-panel mt-2 bg-[#f5f5f7] px-4 pb-10 pt-12 text-center sm:px-8 sm:pb-14 sm:pt-16">
+      <h2 className="overview-copy text-[2rem] font-medium leading-tight tracking-tight sm:text-5xl">{title}</h2>
+      {description ? <p className="overview-copy overview-copy-late mx-auto mt-3 max-w-xl text-base leading-7 text-[#6e6e73] sm:text-lg">{description}</p> : null}
+      <OverviewVisual media={media} slotId={slotId} fallback={fallback} alt={title} />
+      <Link href={href} className={`${primaryButtonClass} overview-cta mt-8`}>
+        {action}
+      </Link>
+    </section>
   );
 }
 
-function SectionTitle({ title, href }: { title: string; href: string }) {
+function OverviewVisual({
+  media,
+  slotId,
+  fallback,
+  alt,
+}: {
+  media: OverviewMedia;
+  slotId: string;
+  fallback: string;
+  alt: string;
+}) {
+  const [fileUrl, setFileUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!media.useUpload) {
+      setFileUrl(null);
+      return;
+    }
+    let cancelled = false;
+    let objectUrl = "";
+    loadVideoFile(slotId)
+      .then((blob) => {
+        if (cancelled || !blob) return;
+        objectUrl = URL.createObjectURL(blob);
+        setFileUrl(objectUrl);
+      })
+      .catch(() => {
+        if (!cancelled) setFileUrl(null);
+      });
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [media.useUpload, media.uploadName, slotId]);
+
+  const still = media.image.trim() || fallback;
   return (
-    <div className="mb-5 flex items-end justify-between sm:mb-8">
-      <h2 className="text-2xl font-medium tracking-tight">{title}</h2>
-      <Link href={href} className="text-hit text-[11px] tracking-[0.2em]">
-        ALL
-      </Link>
+    <div className="overview-media relative mx-auto mt-8 aspect-video w-full max-w-5xl overflow-hidden bg-[#ececf0]">
+      {fileUrl ? (
+        <video src={fileUrl} autoPlay loop muted playsInline className="absolute inset-0 h-full w-full object-cover" />
+      ) : still ? (
+        <AssetView src={still} alt={alt} className="absolute inset-0 h-full w-full object-cover" />
+      ) : (
+        <Placeholder label={alt} className="absolute inset-0" />
+      )}
     </div>
   );
 }

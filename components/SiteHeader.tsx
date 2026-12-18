@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AssetView } from "@/components/AssetView";
@@ -14,7 +15,20 @@ export function SiteHeader() {
   const pathname = usePathname();
   const { settings } = useSiteSettings();
   const { locale, setLocale, t } = useLocale();
+  const headerRef = useRef<HTMLElement>(null);
   const links = settings.links.filter((item) => item.visible && /^https?:\/\//i.test(item.href));
+
+  useEffect(() => {
+    const node = headerRef.current;
+    if (!node) return;
+    const apply = () => {
+      document.documentElement.style.setProperty("--site-header-h", `${node.getBoundingClientRect().height}px`);
+    };
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
 
   const brand = (compact: boolean) => (
     <Link href="/" className="flex min-w-0 items-center gap-3">
@@ -83,7 +97,7 @@ export function SiteHeader() {
   );
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[#eaeaea] bg-white pt-[env(safe-area-inset-top)] text-[#111111]">
+    <header ref={headerRef} className="sticky top-0 z-40 border-b border-[#eaeaea] bg-white pt-[env(safe-area-inset-top)] text-[#111111]">
       <div className="lg:hidden">
         <div className="flex items-center justify-between gap-3 px-4 py-3">
           {brand(true)}

@@ -83,7 +83,12 @@ export function MainStudio() {
             className={inputClass}
           />
         </label>
-        <ImageField label="로고 아이콘" value={draft.mark ?? ""} onChange={(mark) => setDraft({ ...draft, mark })} />
+        <ImageField
+          label="로고 아이콘"
+          value={draft.mark ?? ""}
+          onChange={(mark) => setDraft({ ...draft, mark })}
+          hint="권장 128×128px, 정사각형 1:1. 헤더에서는 잘리지 않고 가운데에 맞춥니다."
+        />
       </section>
       <section className="border border-[#eaeaea] p-6">
         <div className="flex items-center justify-between">
@@ -322,6 +327,7 @@ function VideoFields({
           <label className="mt-4 block text-sm">
             영상 파일
             <input type="file" accept="video/*" onChange={(event) => onFile(event.target.files?.[0])} className="mt-2 block text-xs" />
+            <span className="mt-2 block text-xs leading-5 text-[#8a8a8a]">권장 가로 16:9. 이 브라우저에만 저장되며, 10초 이동과 구간 탐색은 이 파일 재생에서만 됩니다.</span>
           </label>
           {value.uploadName ? (
             <p className="mt-2 text-sm">
@@ -348,7 +354,7 @@ function VideoFields({
       <ImageField
         label="썸네일"
         value={value.thumbnail ?? ""}
-        hint="직접 등록한 이미지가 있으면 그 사진을 먼저 씁니다. 비우면 유튜브 썸네일을 가져옵니다. 16:9, 1280×720을 권합니다."
+        hint="영상 썸네일. 권장 1280×720px, 가로 16:9. 칸은 가운데 기준으로 채웁니다. 비우면 유튜브 썸네일을 가져옵니다."
         clearLabel="자동 썸네일로 되돌리기"
         onChange={(thumbnail) => onChange({ thumbnail })}
       />

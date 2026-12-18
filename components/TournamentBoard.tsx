@@ -1,9 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { FadeUp } from "@/components/FadeUp";
-import { PhotoFrame } from "@/components/PhotoFrame";
-import { SlideRail } from "@/components/SlideRail";
+import { AssetView } from "@/components/AssetView";
+import { Placeholder } from "@/components/Placeholder";
+import { ghostButtonClass, primaryButtonClass } from "@/components/formStyles";
 import { useLocale } from "@/components/useLocale";
 import { useEntries } from "@/components/useEntries";
 import { useNow } from "@/components/useNow";
@@ -24,62 +25,76 @@ export function TournamentBoard() {
   }));
   const open = list.filter((item) => item.status !== "종료");
   const past = list.filter((item) => item.status === "종료");
+  const [view, setView] = useState<"open" | "past">("open");
+  const showingPast = view === "past";
+  const visible = showingPast ? past : open;
 
   return (
-    <FadeUp className="py-8 sm:py-14">
-      <h1 className="text-4xl font-medium tracking-tight">{t.nav.tournaments}</h1>
-      <section className="mt-12">
-        <h2 className="text-2xl font-medium tracking-tight">{t.pages.openTournaments}</h2>
-        <p className="mt-2 text-sm text-[#8a8a8a]">{t.pages.openTournamentsText}</p>
-        {open.length === 0 ? (
-          <p className="mt-8 text-sm text-[#8a8a8a]">{t.pages.noOpenTournaments}</p>
-        ) : (
-          <div className="mt-8">
-            <SlideRail>
-              {open.map((item) => (
-                <li key={item.id} className="w-[82%] shrink-0 snap-start sm:w-[48%] lg:w-[32%]">
-                  <TournamentSlide item={item} href={`/tournaments/${item.id}`} status={t.status[item.status]} />
-                </li>
-              ))}
-            </SlideRail>
-          </div>
-        )}
-      </section>
-      <section className="mt-16 border-t border-[#eaeaea] pt-14">
-        <div className="flex items-end justify-between gap-4">
-          <h2 className="text-2xl font-medium tracking-tight">{t.pages.pastTournaments}</h2>
-          <p className="text-[11px] tracking-[0.16em] text-[#8a8a8a]">{t.pages.pastCount.replace("{n}", String(past.length))}</p>
-        </div>
-        {past.length === 0 ? (
-          <p className="mt-8 text-sm text-[#8a8a8a]">{t.pages.noPastTournaments}</p>
-        ) : (
-          <div className="mt-8">
-            <SlideRail>
-              {past.map((item) => (
-                <li key={item.id} className="w-[82%] shrink-0 snap-start sm:w-[48%] lg:w-[32%]">
-                  <TournamentSlide item={item} href={`/tournaments/${item.id}`} status={t.pages.pastTournaments} />
-                </li>
-              ))}
-            </SlideRail>
-          </div>
-        )}
-      </section>
-    </FadeUp>
+    <div className="py-8 sm:py-14">
+      <h1 className="text-center text-3xl font-medium tracking-tight">{t.nav.tournaments}</h1>
+      <div className="mt-8 flex justify-center gap-2" role="tablist" aria-label={t.nav.tournaments}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={!showingPast}
+          className={showingPast ? ghostButtonClass : "btn-solid"}
+          onClick={() => setView("open")}
+        >
+          {t.pages.openTournaments}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={showingPast}
+          className={showingPast ? "btn-solid" : ghostButtonClass}
+          onClick={() => setView("past")}
+        >
+          {t.pages.pastTournaments}
+        </button>
+      </div>
+      <p className="mx-auto mt-4 max-w-xl text-center text-sm text-[#8a8a8a]">
+        {showingPast ? t.pages.pastSketchNote : t.pages.openTournamentsText}
+      </p>
+      {visible.length === 0 ? (
+        <p className="mt-8 text-center text-sm text-[#8a8a8a]">{showingPast ? t.pages.noPastTournaments : t.pages.noOpenTournaments}</p>
+      ) : (
+        <ul className="mt-8 grid gap-4 lg:grid-cols-3">
+          {visible.map((item) => (
+            <li key={item.id} className="h-full">
+              <TournamentCard
+                item={item}
+                href={`/tournaments/${item.id}`}
+                status={showingPast ? t.sketch.title : t.status[item.status]}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
-function TournamentSlide({ item, href, status }: { item: Tournament; href: string; status: string }) {
+function TournamentCard({ item, href, status }: { item: Tournament; href: string; status: string }) {
   const { locale, t } = useLocale();
   const deadline = formatDeadline(item.deadlineAt, locale);
   return (
-    <Link href={href} className="group block">
-      <PhotoFrame src={item.coverImage} alt={item.title} />
-      <p className="mt-4 text-[11px] tracking-[0.18em]">{status}</p>
-      <p className="mt-2 text-xl font-medium group-hover:underline">{item.title}</p>
-      <p className="mt-2 text-sm text-[#6d6d6d]">
+    <Link href={href} className="flex h-full flex-col rounded-[22px] bg-[#f5f5f7] px-5 pb-6 pt-6 text-center">
+      <p className="text-xs text-[#6e6e73]">{status}</p>
+      <p className="mt-2 line-clamp-2 min-h-[3.25rem] text-xl font-medium leading-snug">{item.title}</p>
+      <p className="mt-2 line-clamp-2 min-h-[2.5rem] text-sm text-[#6e6e73]">
         {item.dateLabel}
         {deadline ? ` · ${t.labels.closes} ${deadline}` : ""}
       </p>
+      <div className="relative mt-6 aspect-[3/4] overflow-hidden bg-[#ececf0]">
+        {item.coverImage ? (
+          <AssetView src={item.coverImage} alt={item.title} className="absolute inset-0 h-full w-full object-cover object-top" />
+        ) : (
+          <Placeholder label={item.title} className="absolute inset-0" />
+        )}
+      </div>
+      <span className="mt-auto flex justify-center pt-6">
+        <span className={primaryButtonClass}>{t.home.learnMore}</span>
+      </span>
     </Link>
   );
 }

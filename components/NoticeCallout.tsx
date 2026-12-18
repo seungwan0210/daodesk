@@ -22,6 +22,6 @@ export function NoticeCallout({
   if (!notice) return null;
 
   return (
-    <p className="mt-8 max-w-xl text-sm leading-7 text-[#111111]">{notice}</p>
+    <p className="rounded-[22px] bg-[#f5f5f7] p-5 text-sm leading-6 text-[#111111]">{notice}</p>
   );
 }

@@ -49,6 +49,21 @@ export type CommunityGate = {
   images: string[];
 };
 
+/** 오버뷰의 대회·소식·업장 큰 칸. 영상이 있으면 그 파일을 반복하고, 없으면 사진을 씁니다. */
+export type OverviewMedia = {
+  image: string;
+  useUpload: boolean;
+  uploadName: string;
+  description: string;
+};
+
+export type OverviewBlocks = {
+  tournaments: OverviewMedia;
+  news: OverviewMedia;
+  venues: OverviewMedia;
+  community: OverviewMedia;
+};
+
 export type SiteSettings = {
   siteName: string;
   tagline: string;
@@ -80,6 +95,8 @@ export type SiteSettings = {
   };
   slides: Slide[];
   communityGate: CommunityGate;
+  /** 오버뷰 하단 세 칸의 큰 사진 또는 반복 영상. */
+  overview: OverviewBlocks;
   /** Google Apps Script 웹 앱 주소. 비어 있으면 시트로는 보내지 않습니다. */
   sheetWebhookUrl: string;
   createdTournaments: Tournament[];
@@ -198,6 +215,7 @@ export function createDefaultSettings(): SiteSettings {
       href: "/board",
       images: [],
     },
+    overview: emptyOverview(),
     sheetWebhookUrl: "",
   };
 }
@@ -248,6 +266,7 @@ export function loadSiteSettings(): SiteSettings {
       hiddenVenueIds: stringList(record.hiddenVenueIds),
       hiddenNewsIds: stringList(record.hiddenNewsIds),
       communityGate: sanitizeCommunityGate(record.communityGate, defaults.communityGate),
+      overview: sanitizeOverview(record.overview, defaults.overview),
       sheetWebhookUrl: sanitizeWebhook(record.sheetWebhookUrl),
     };
   } catch {
@@ -282,6 +301,7 @@ export function saveSiteSettings(patch: Partial<SiteSettings>) {
     communityGate: patch.communityGate
       ? sanitizeCommunityGate(patch.communityGate, current.communityGate)
       : current.communityGate,
+    overview: patch.overview ? sanitizeOverview(patch.overview, current.overview) : current.overview,
     sheetWebhookUrl:
       patch.sheetWebhookUrl !== undefined ? sanitizeWebhook(patch.sheetWebhookUrl) : current.sheetWebhookUrl,
   };
@@ -339,6 +359,48 @@ function readPlayerMode(player: Partial<SiteSettings["player"]> | undefined): Pl
   if (mode === "popular") return "popular";
   if (mode === "video" && player?.useUpload) return "ad";
   return "popular";
+}
+
+function emptyOverviewMedia(): OverviewMedia {
+  return { image: "", useUpload: false, uploadName: "", description: "" };
+}
+
+export function emptyOverview(): OverviewBlocks {
+  return {
+    tournaments: emptyOverviewMedia(),
+    news: emptyOverviewMedia(),
+    venues: emptyOverviewMedia(),
+    community: emptyOverviewMedia(),
+  };
+}
+
+export const overviewVideoIds = {
+  tournaments: "overview-tournaments",
+  news: "overview-news",
+  venues: "overview-venues",
+  community: "overview-community",
+} as const;
+
+function sanitizeOverview(value: unknown, fallback: OverviewBlocks): OverviewBlocks {
+  if (!value || typeof value !== "object") return fallback;
+  const record = value as Partial<OverviewBlocks>;
+  return {
+    tournaments: sanitizeOverviewMedia(record.tournaments, fallback.tournaments),
+    news: sanitizeOverviewMedia(record.news, fallback.news),
+    venues: sanitizeOverviewMedia(record.venues, fallback.venues),
+    community: sanitizeOverviewMedia(record.community, fallback.community),
+  };
+}
+
+function sanitizeOverviewMedia(value: unknown, fallback: OverviewMedia): OverviewMedia {
+  if (!value || typeof value !== "object") return fallback;
+  const media = value as Partial<OverviewMedia>;
+  return {
+    image: typeof media.image === "string" ? media.image.trim() : fallback.image,
+    useUpload: media.useUpload === true,
+    uploadName: typeof media.uploadName === "string" ? media.uploadName.trim() : "",
+    description: typeof media.description === "string" ? media.description.trim() : fallback.description,
+  };
 }
 
 function sanitizeCommunityGate(value: unknown, fallback: CommunityGate): CommunityGate {

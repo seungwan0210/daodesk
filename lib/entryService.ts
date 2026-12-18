@@ -56,50 +56,71 @@ export function sheetPayload(action: EntryAction, entry: Entry) {
   };
 }
 
-export function createEntry(input: NewEntry) {
-  const entry = addEntry(input);
-  void pushSheet("create", entry);
-  return entry;
+/** local은 시트 주소가 없음. attempted는 보내기를 시작함. no-cors라 시트 수락 여부는 모릅니다. */
+export type SheetResult = "local" | "attempted" | "failed";
+
+export function sheetResultText(result: SheetResult) {
+  if (result === "attempted") {
+    return "이 브라우저에 저장했고, 시트 주소로 보내기를 시도했습니다. 시트 응답 내용은 확인할 수 없습니다.";
+  }
+  if (result === "failed") return "이 브라우저에는 저장됐지만 시트 전송에 실패했습니다.";
+  return "이 브라우저에만 저장했습니다. 시트 주소가 없습니다.";
 }
 
-export function saveEntry(id: string, patch: EntryUpdate) {
+export async function createEntry(input: NewEntry) {
+  const entry = addEntry(input);
+  const sheet = await pushSheet("create", entry);
+  return { entry, sheet };
+}
+
+export async function saveEntry(id: string, patch: EntryUpdate) {
   const entries = updateEntry(id, patch);
   const entry = entries.find((item) => item.id === id);
-  if (entry) void pushSheet("update", entry);
-  return entries;
+  const sheet = entry ? await pushSheet("update", entry) : "local";
+  return { entries, sheet };
 }
 
-export function removeEntry(id: string) {
+export async function removeEntry(id: string) {
   const current = loadEntries().find((item) => item.id === id);
   const entries = deleteEntry(id);
-  if (current) void pushSheet("delete", current);
-  return entries;
+  const sheet = current ? await pushSheet("delete", current) : "local";
+  return { entries, sheet };
 }
 
-export function togglePayment(id: string, paid: boolean) {
+export async function togglePayment(id: string, paid: boolean) {
   const entries = setEntryPaid(id, paid);
   const entry = entries.find((item) => item.id === id);
-  if (entry) void pushSheet("togglePayment", entry);
-  return entries;
+  const sheet = entry ? await pushSheet("togglePayment", entry) : "local";
+  return { entries, sheet };
 }
 
-export function removeEntriesForTournament(tournamentId: string) {
+export async function removeEntriesForTournament(tournamentId: string) {
   const gone = loadEntries().filter((item) => item.tournamentId === tournamentId);
   const entries = deleteEntriesForTournament(tournamentId);
-  for (const entry of gone) void pushSheet("delete", entry);
-  return entries;
+  const sheet = await pushMany("delete", gone);
+  return { entries, sheet };
 }
 
-export function resetEntries() {
+export async function resetEntries() {
   const gone = loadEntries();
   const entries = clearEntries();
-  for (const entry of gone) void pushSheet("delete", entry);
-  return entries;
+  const sheet = await pushMany("delete", gone);
+  return { entries, sheet };
 }
 
-async function pushSheet(action: EntryAction, entry: Entry) {
+async function pushMany(action: EntryAction, entries: Entry[]): Promise<SheetResult> {
+  if (entries.length === 0) {
+    return loadSiteSettings().sheetWebhookUrl.trim() ? "attempted" : "local";
+  }
+  const results = await Promise.all(entries.map((entry) => pushSheet(action, entry)));
+  if (results.includes("failed")) return "failed";
+  if (results.every((item) => item === "local")) return "local";
+  return "attempted";
+}
+
+async function pushSheet(action: EntryAction, entry: Entry): Promise<SheetResult> {
   const url = loadSiteSettings().sheetWebhookUrl.trim();
-  if (!url) return;
+  if (!url) return "local";
   try {
     await fetch(url, {
       method: "POST",
@@ -107,7 +128,8 @@ async function pushSheet(action: EntryAction, entry: Entry) {
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify(sheetPayload(action, entry)),
     });
+    return "attempted";
   } catch {
-    // 시트 주소가 응답하지 않아도 이 브라우저의 접수 기록은 남겨 둡니다.
+    return "failed";
   }
 }

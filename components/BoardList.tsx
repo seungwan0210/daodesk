@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { FadeUp } from "@/components/FadeUp";
 import { ghostButtonClass, inputClass, primaryButtonClass } from "@/components/formStyles";
 import { useLocale } from "@/components/useLocale";
 import { useNotice } from "@/components/useNotice";
@@ -30,7 +29,6 @@ type FeedItem = {
   id: string;
   title: string;
   author: string;
-  preview: string;
   body: string;
   dateLabel: string;
   time: number;
@@ -74,12 +72,11 @@ export function BoardList() {
     };
   }, []);
 
-  const feed = useMemo(() => {
+  const catalog = useMemo(() => {
     const written: FeedItem[] = posts.map((post) => ({
       id: post.id,
       title: post.title,
       author: post.author,
-      preview: post.body,
       body: post.body,
       dateLabel: new Date(post.createdAt).toLocaleDateString(locale),
       time: Date.parse(post.createdAt) || 0,
@@ -90,18 +87,28 @@ export function BoardList() {
       id: post.id,
       title: post.title,
       author: post.author,
-      preview: post.excerpt,
       body: post.body,
       dateLabel: post.date,
       time: sampleTime(post.date),
       category: post.category,
     }));
-    const items = [...written, ...seeded].filter((item) => filter === "전체" || item.category === filter);
+    return [...written, ...seeded];
+  }, [locale, posts, samples]);
+
+  const numbers = useMemo(() => {
+    const ordered = [...catalog].sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
+    const map = new Map<string, number>();
+    ordered.forEach((item, index) => map.set(item.id, index + 1));
+    return map;
+  }, [catalog]);
+
+  const feed = useMemo(() => {
+    const items = catalog.filter((item) => filter === "전체" || item.category === filter);
     if (tab === "popular") {
       return [...items].sort((a, b) => (counts[b.id] ?? 0) - (counts[a.id] ?? 0) || b.time - a.time);
     }
     return [...items].sort((a, b) => b.time - a.time);
-  }, [counts, filter, posts, samples, tab]);
+  }, [catalog, counts, filter, tab]);
 
   const bestId = tab === "popular" && (counts[feed[0]?.id ?? ""] ?? 0) > 0 ? feed[0]?.id : "";
 
@@ -124,15 +131,16 @@ export function BoardList() {
   }
 
   return (
-    <FadeUp className="py-8 sm:py-14">
-      <div className="flex items-end justify-between gap-6">
-        <h1 className="text-4xl font-medium tracking-tight">{t.nav.board}</h1>
-        <button type="button" onClick={() => setWriting((value) => !value)} className={ghostButtonClass}>
+    <div className="py-8 sm:py-14">
+      <h1 className="text-center text-3xl font-medium tracking-tight">{t.nav.board}</h1>
+      <p className="mt-3 text-center text-sm text-[#6e6e73]">{t.board.count.replace("{n}", String(catalog.length))}</p>
+      <div className="mt-6 flex justify-center">
+        <button type="button" onClick={() => setWriting((value) => !value)} className={writing ? "btn-solid" : ghostButtonClass}>
           {writing ? t.board.close : t.board.write}
         </button>
       </div>
       {writing ? (
-        <form onSubmit={onSubmit} className="mt-10 max-w-xl space-y-2">
+        <form onSubmit={onSubmit} className="mx-auto mt-8 max-w-xl space-y-2">
           <label className="block text-sm">
             {t.board.category}
             <select
@@ -175,26 +183,26 @@ export function BoardList() {
         </form>
       ) : null}
 
-      <div className="mt-12 flex gap-6 text-sm">
-        <button type="button" onClick={() => setTab("new")} className="text-hit" aria-pressed={tab === "new"}>
+      <div className="mt-8 flex justify-center gap-2">
+        <button type="button" onClick={() => setTab("new")} className={tab === "new" ? "btn-solid" : ghostButtonClass} aria-pressed={tab === "new"}>
           {t.board.fresh}
         </button>
         <button
           type="button"
           onClick={() => setTab("popular")}
-          className="text-hit"
+          className={tab === "popular" ? "btn-solid" : ghostButtonClass}
           aria-pressed={tab === "popular"}
         >
           {t.board.popular}
         </button>
       </div>
-      <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-xs tracking-[0.12em]">
+      <div className="mt-4 flex flex-wrap justify-center gap-2">
         {filters.map((item) => (
           <button
             key={item}
             type="button"
             onClick={() => setFilter(item)}
-            className="text-hit"
+            className={filter === item ? "btn-solid" : ghostButtonClass}
             aria-pressed={filter === item}
           >
             {topicLabel(item, t.board)}
@@ -202,11 +210,12 @@ export function BoardList() {
         ))}
       </div>
 
-      {feed.length === 0 ? <p className="mt-12 text-sm text-[#8a8a8a]">{t.board.empty}</p> : null}
-      <ul className="mt-4">
+      {feed.length === 0 ? <p className="mt-8 text-center text-sm text-[#8a8a8a]">{t.board.empty}</p> : null}
+      <ul className="mt-8 space-y-4">
         {feed.map((item) => (
           <FeedPost
             key={item.id}
+            number={numbers.get(item.id) ?? 0}
             item={item}
             best={item.id === bestId}
             likes={counts[item.id] ?? 0}
@@ -223,7 +232,7 @@ export function BoardList() {
         ))}
       </ul>
       {node}
-    </FadeUp>
+    </div>
   );
 }
 
@@ -236,6 +245,7 @@ function topicLabel(item: FeedFilter, board: { all: string; chat: string; review
 }
 
 function FeedPost({
+  number,
   item,
   best,
   likes,
@@ -245,6 +255,7 @@ function FeedPost({
   onComment,
   onDelete,
 }: {
+  number: number;
   item: FeedItem;
   best: boolean;
   likes: number;
@@ -257,25 +268,23 @@ function FeedPost({
   const { t } = useLocale();
   const [thread, setThread] = useState(false);
   const [open, setOpen] = useState(false);
-  const preview = item.body.replace(/\s+/g, " ").trim();
 
   return (
-    <li className={`row-lift border-t border-[#eaeaea] ${best ? "bg-[#f7f7f7] px-4 py-4" : "py-4"}`}>
-      <div className="flex items-baseline justify-between gap-4">
-        <p className="text-[11px] tracking-[0.16em] text-[#8a8a8a]">{best ? `${t.board.best} · ${topicLabel(item.category, t.board)}` : topicLabel(item.category, t.board)}</p>
-        <time className="text-xs text-[#8a8a8a]">{item.dateLabel}</time>
+    <li className="rounded-[22px] bg-[#f5f5f7] px-5 py-5">
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="min-w-0 truncate text-xs text-[#6e6e73]">
+          <span className="tabular-nums">{number}.</span>
+          <span className="ml-2">{best ? `${t.board.best} · ${topicLabel(item.category, t.board)}` : topicLabel(item.category, t.board)}</span>
+        </p>
+        <time className="shrink-0 text-xs text-[#6e6e73]">{item.dateLabel}</time>
       </div>
-      <h2 className="mt-1 text-base font-medium tracking-tight">
-        <button type="button" className="text-hit text-left" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+      <h2 className={`mt-2 text-xl font-medium leading-snug ${open ? "" : "line-clamp-2"}`}>
+        <button type="button" className="block w-full text-left" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
           {item.title}
         </button>
       </h2>
-      <p className="mt-1 text-xs text-[#8a8a8a]">{item.author}</p>
-      {open ? (
-        <p className="mt-3 max-w-2xl whitespace-pre-wrap text-sm leading-6">{item.body}</p>
-      ) : (
-        <p className="mt-2 max-w-2xl truncate text-sm text-[#6d6d6d]">{preview}</p>
-      )}
+      <p className="mt-2 line-clamp-1 text-sm text-[#6e6e73]">{item.author}</p>
+      {open ? <p className="mt-3 whitespace-pre-wrap text-sm leading-6">{item.body}</p> : null}
       <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs tracking-[0.12em]">
         <button type="button" onClick={() => setOpen((value) => !value)} className="text-hit" aria-expanded={open}>
           {open ? t.labels.collapse : t.labels.expand}

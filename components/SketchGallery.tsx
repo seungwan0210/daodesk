@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AssetView } from "@/components/AssetView";
+import { Placeholder } from "@/components/Placeholder";
 import { FadeUp } from "@/components/FadeUp";
+import { photoFileName, SaveablePhoto } from "@/components/SaveablePhoto";
 import { useLocale } from "@/components/useLocale";
 import { SKETCH_EVENT, loadSketches, type SketchPhoto } from "@/lib/sketches";
 import { formatDeadline } from "@/lib/tournament-status";
@@ -28,14 +29,23 @@ export function SketchGallery({ tournament, embedded = false }: { tournament: To
 
   const shots = (
     <>
-      {embedded ? <h2 className="mt-16 text-2xl font-medium">{t.sketch.title}</h2> : null}
+      {embedded ? <h2 className="mt-10 text-2xl font-medium">{t.sketch.title}</h2> : null}
       {photos.length === 0 ? (
-        <p className={embedded ? "mt-4 text-sm text-[#8a8a8a]" : "mt-12 text-sm text-[#8a8a8a]"}>{t.sketch.empty}</p>
+        <div className={embedded ? "mt-4" : "mt-12"}>
+          <div className="aspect-[4/3] max-w-sm">
+            <Placeholder label={t.sketch.empty} />
+          </div>
+        </div>
       ) : (
-        <ul className={`${embedded ? "mt-6" : "mt-12"} grid gap-3 sm:grid-cols-2 lg:grid-cols-3`}>
-          {photos.map((photo) => (
-            <li key={photo.id} className="media-frame relative aspect-[4/3]">
-              <AssetView src={photo.src} alt="" className="absolute inset-0 h-full w-full object-contain" />
+        <ul className={`${embedded ? "mt-6" : "mt-12"} grid gap-4 lg:grid-cols-3`}>
+          {photos.map((photo, index) => (
+            <li key={photo.id} className="rounded-[22px] bg-[#f5f5f7] p-3">
+              <SaveablePhoto
+                src={photo.src}
+                alt={tournament.title}
+                filename={photoFileName(tournament.title, index)}
+                label={t.sketch.save}
+              />
             </li>
           ))}
         </ul>

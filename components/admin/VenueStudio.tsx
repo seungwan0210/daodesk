@@ -11,13 +11,14 @@ import { venueMapLinks, venuePhotos } from "@/lib/maps";
 import { deleteAsset, forgetAssets, putAsset } from "@/lib/media-store";
 import { loadSiteSettings, saveSiteSettings } from "@/lib/site-settings";
 import type { Venue, VenueFact } from "@/types";
-import { VenueInfo } from "@/components/VenueCard";
+import { VenueInfo, VenuePhotos } from "@/components/VenueCard";
 
 export function VenueStudio() {
   const { settings } = useSiteSettings();
   const list = catalogVenues(settings, "ko");
   const [editing, setEditing] = useState<Venue | null>(null);
   const [message, setMessage] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
 
   function open(venue: Venue) {
     const images = venuePhotos(venue);
@@ -59,16 +60,22 @@ export function VenueStudio() {
     setMessage("저장했습니다.");
   }
 
-  function remove(id: string) {
+  async function remove(id: string) {
     const current = loadSiteSettings();
     const target = current.createdVenues.find((item) => item.id === id) ?? list.find((item) => item.id === id);
-    void forgetAssets(target ? venuePhotos(target) : []);
+    try {
+      await forgetAssets(target ? venuePhotos(target) : []);
+    } catch {
+      setMessage("사진을 지우지 못했습니다. 매장은 그대로 두었습니다.");
+      return;
+    }
     if (current.createdVenues.some((item) => item.id === id)) {
       saveSiteSettings({ createdVenues: current.createdVenues.filter((item) => item.id !== id) });
     } else {
       saveSiteSettings({ hiddenVenueIds: [...current.hiddenVenueIds, id] });
     }
     setEditing(null);
+    setPendingDelete(null);
   }
 
   return (
@@ -79,15 +86,16 @@ export function VenueStudio() {
         </button>
       ) : (
         <>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h2 className="text-lg font-medium">업장</h2>
-              <p className="mt-2 text-sm text-[#8a8a8a]">업장을 고르면 입력과 카드 화면을 함께 봅니다.</p>
+              <h2 className="text-lg font-medium">매장 안내</h2>
+              <p className="mt-2 text-sm leading-6 text-[#8a8a8a]">매장을 고르면 입력과 카드 화면을 함께 봅니다. 저장해야 매장 안내에 올라갑니다.</p>
             </div>
             <button
               type="button"
               className={primaryButtonClass}
-              onClick={() =>
+              onClick={() => {
+                setPendingDelete(null);
                 open({
                   id: createId(),
                   name: "",
@@ -100,23 +108,36 @@ export function VenueStudio() {
                   facts: [],
                   image: "",
                   images: [],
-                })
-              }
+                });
+              }}
             >
-              새 업장
+              새 매장
             </button>
           </div>
           <ul className="mt-6 border-t border-[#eaeaea]">
             {list.map((venue, index) => (
               <li key={venue.id} className="flex flex-wrap items-center gap-3 border-b border-[#eaeaea] py-4 text-sm">
                 <span className="w-8 tabular-nums text-[#8a8a8a]">{String(index + 1).padStart(2, "0")}</span>
-                <button type="button" className="min-w-0 flex-1 text-left font-medium hover:underline" onClick={() => open(venue)}>
+                <button type="button" className="min-w-0 flex-1 truncate text-left font-medium hover:underline" onClick={() => open(venue)}>
                   {venue.name}
                 </button>
-                <span className="text-xs text-[#8a8a8a]">{venue.region}</span>
+                <span className="max-w-40 truncate text-xs text-[#8a8a8a]">{venue.region}</span>
                 <button type="button" className="border border-[#111111] px-2.5 py-1.5 text-[11px] tracking-[0.08em]" onClick={() => open(venue)}>
                   수정
                 </button>
+                {pendingDelete === venue.id ? (
+                  <button
+                    type="button"
+                    className="bg-[#111111] px-2.5 py-1.5 text-[11px] tracking-[0.08em] text-white"
+                    onClick={() => remove(venue.id)}
+                  >
+                    정말 삭제
+                  </button>
+                ) : (
+                  <button type="button" className="border border-[#111111] px-2.5 py-1.5 text-[11px] tracking-[0.08em]" onClick={() => setPendingDelete(venue.id)}>
+                    삭제
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -154,7 +175,7 @@ export function VenueStudio() {
             />
           </label>
           <label className="mt-4 block text-sm">
-            업장 소개
+            매장 안내
             <textarea
               value={editing.guide}
               onChange={(event) => setEditing({ ...editing, guide: event.target.value })}
@@ -314,7 +335,7 @@ function VenuePhotoEditor({ images, onChange }: { images: string[]; onChange: (i
     <div className="mt-8 border-t border-[#eaeaea] pt-6">
       <h3 className="text-sm font-medium">업장 사진</h3>
       <p className="mt-2 text-xs leading-5 text-[#8a8a8a]">
-        여러 장을 한 번에 고르거나 주소로 추가합니다. 맨 위 사진이 대표 사진입니다. 권장 가로 1200px, 세로는 자유. 넓은 화면에서는 네 장이 나란히 보이고 잘리지 않습니다. 사진을 지우거나 업장을 삭제하면 저장된 파일도 함께 지웁니다.
+        맨 위 사진이 대표입니다. 권장 가로 1200px, 세로는 자유. 매장 카드에서는 대표 사진이 먼저 보이고, 사진이 여러 장이면 옆으로 넘겨 봅니다. 사진은 가운데 기준으로 잘라 고정 칸에 맞춥니다. 사진을 지우거나 매장을 삭제하면 저장된 파일도 함께 지웁니다.
       </p>
       <input
         type="file"
@@ -353,8 +374,9 @@ function VenuePhotoEditor({ images, onChange }: { images: string[]; onChange: (i
                 type="button"
                 className="underline"
                 onClick={() => {
-                  void deleteAsset(src);
-                  onChange(images.filter((_, item) => item !== index));
+                  void deleteAsset(src)
+                    .then(() => onChange(images.filter((_, item) => item !== index)))
+                    .catch(() => setError("사진을 지우지 못했습니다. 다시 시도해 주세요."));
                 }}
               >
                 삭제
@@ -373,8 +395,8 @@ function VenuePreview({ venue }: { venue: Venue }) {
   return (
     <aside className="border border-[#eaeaea] bg-[#f7f7f7] lg:sticky lg:top-[12.25rem] lg:max-h-[calc(100vh-13.5rem)] lg:overflow-y-auto">
       <div className="border-b border-[#eaeaea] bg-white px-4 py-3">
-        <p className="text-sm font-medium">업장 미리보기</p>
-        <p className="mt-1 text-[11px] leading-5 text-[#8a8a8a]">업장 목록 카드에 보이는 모습입니다. 저장 전에도 바로 반영됩니다.</p>
+        <p className="text-sm font-medium">매장 미리보기</p>
+        <p className="mt-1 text-[11px] leading-5 text-[#8a8a8a]">매장 안내 카드에 보이는 모습입니다. 저장 전에도 바로 반영됩니다.</p>
       </div>
       <article className="bg-white p-4">
         <p className="text-[11px] tracking-[0.14em] text-[#8a8a8a]">{venue.region || "지역"}</p>
@@ -390,19 +412,11 @@ function VenuePreview({ venue }: { venue: Venue }) {
           )}
         </div>
         <p className="mt-2 text-sm leading-6">{venue.address || "주소"}</p>
+        <VenuePhotos photos={photos} name={venue.name || "매장명"} />
         <p className="mt-2 text-sm text-[#6d6d6d]">기기 {venue.machineCount || 0}</p>
-        <p className="mt-3 whitespace-pre-wrap text-sm leading-6">{venue.guide || "업장 소개"}</p>
+        <p className="mt-3 whitespace-pre-wrap text-sm leading-6">{venue.guide || "매장 안내"}</p>
         <p className="mt-4 text-[11px] tracking-[0.16em] underline">더보기</p>
         <VenueInfo venue={venue} />
-        {photos.length > 0 ? (
-          <div className="mt-4 flex gap-2 overflow-x-auto">
-            {photos.map((src, index) => (
-              <AssetView key={`${src}-${index}`} src={src} alt="" className="h-36 w-52 shrink-0 bg-[#f7f7f7] object-contain" />
-            ))}
-          </div>
-        ) : (
-          <div className="mt-4 flex h-36 items-end bg-[#f7f7f7] p-4 text-sm text-[#b5b5b5]">사진</div>
-        )}
       </article>
     </aside>
   );

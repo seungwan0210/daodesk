@@ -12,7 +12,7 @@ export function ConfirmedRoster() {
   const { locale, t } = useLocale();
   const { settings } = useSiteSettings();
   const now = useNow();
-  const tournaments = catalogTournaments(settings, locale, now);
+  const tournaments = catalogTournaments(settings, locale, now).filter((item) => item.status !== "종료");
   const [tournamentId, setTournamentId] = useState("");
   const [people, setPeople] = useState<RosterPerson[]>([]);
   const [published, setPublished] = useState(false);

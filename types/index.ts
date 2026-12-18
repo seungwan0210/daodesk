@@ -115,7 +115,7 @@ export type Tournament = {
   detailImage?: string;
   /** 상세 페이지에 세로로 이어 붙이는 사진. */
   gallery?: string[];
-  /** 엔트리 확인 화면에 보여줄 항목 id. name, card, phone, paid 또는 질문 id. */
+  /** 참가 확인 화면에 보여줄 항목 id. name, card, phone, paid 또는 질문 id. */
   publicFields?: string[];
   /** 영어·일본어 문구. 일정, 가격, 계좌, 사진은 한국어 본문만 사용합니다. */
   i18n?: Partial<Record<ContentLocale, TournamentTranslation>>;

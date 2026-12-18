@@ -2,23 +2,27 @@
 
 import { useEffect, useState } from "react";
 import { AssetView } from "@/components/AssetView";
-import { backdropImage } from "@/components/HeroBackdrop";
 import { ImageField } from "@/components/ImageField";
-import { inputClass, primaryButtonClass } from "@/components/formStyles";
+import { ghostButtonClass, inputClass, primaryButtonClass } from "@/components/formStyles";
 import { useSiteSettings } from "@/components/useSiteSettings";
 import { readImageFile } from "@/lib/image-data";
 import { createId } from "@/lib/runtime";
-import { NEWS_EVENT, addCustomNews, deleteCustomNews, loadNewsFeed, updateCustomNews, type FeedPost } from "@/lib/news-store";
+import { NEWS_EVENT, deleteCustomNews, loadCustomNews, loadNewsFeed, upsertCustomNews, type FeedPost } from "@/lib/news-store";
 import { deleteAsset, forgetAssets, putAsset } from "@/lib/media-store";
 import { formatDateLabel } from "@/lib/format";
 import { applyNewsOverrides, loadSiteSettings, saveSiteSettings } from "@/lib/site-settings";
 import type { NewsCategory, NewsFact, NewsLink } from "@/types";
+
+const quietButton = ghostButtonClass;
+const rowAction =
+  "border border-[#111111] px-2.5 py-1.5 text-[11px] tracking-[0.08em] transition hover:bg-[#f7f7f7]";
 
 export function NewsStudio() {
   const { settings } = useSiteSettings();
   const [posts, setPosts] = useState<FeedPost[]>([]);
   const [editing, setEditing] = useState<FeedPost | null>(null);
   const [message, setMessage] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
 
   useEffect(() => {
     const sync = () =>
@@ -34,7 +38,12 @@ export function NewsStudio() {
 
   const visible = posts.map((post) => ({ ...applyNewsOverrides([post], settings)[0], custom: post.custom }));
 
-  function save(post: FeedPost) {
+  function save(post: FeedPost, close: boolean) {
+    const title = post.title.trim();
+    if (!title) {
+      setMessage("제목을 입력해 주세요.");
+      return;
+    }
     const body = post.body.map((line) => line.trim()).filter(Boolean);
     const detailImages = (post.detailImages ?? []).map((src) => src.trim()).filter(Boolean);
     const facts = (post.facts ?? [])
@@ -44,13 +53,12 @@ export function NewsStudio() {
       label: post.link?.label.trim() ?? "",
       href: post.link?.href.trim() ?? "",
     };
-    const tags = (post.tags ?? []).map((tag) => tag.trim().replace(/^#+/, "")).filter(Boolean);
     const patch = {
-      title: post.title,
+      title,
       summary: post.summary,
       category: post.category,
       date: post.date.trim() || formatDateLabel(),
-      tags,
+      tags: (post.tags ?? []).map((tag) => tag.trim().replace(/^#+/, "")).filter(Boolean),
       body,
       image: post.image ?? "",
       backgroundImage: post.backgroundImage ?? "",
@@ -59,7 +67,7 @@ export function NewsStudio() {
       link,
     };
     if (post.custom) {
-      updateCustomNews(post.id, patch);
+      upsertCustomNews({ ...post, ...patch, id: post.id });
     } else {
       const current = loadSiteSettings();
       saveSiteSettings({
@@ -69,11 +77,23 @@ export function NewsStudio() {
         },
       });
     }
+    setEditing({ ...post, ...patch, custom: post.custom });
     setMessage("저장했습니다.");
+    if (close) setEditing(null);
   }
 
-  function remove(post: FeedPost) {
-    void forgetAssets([post.image, post.backgroundImage, ...(post.detailImages ?? [])]);
+  async function remove(post: FeedPost) {
+    const saved = !post.custom || loadCustomNews().some((item) => item.id === post.id);
+    if (!saved) {
+      setEditing(null);
+      return;
+    }
+    try {
+      await forgetAssets([post.image, post.backgroundImage, ...(post.detailImages ?? [])]);
+    } catch {
+      setMessage("사진을 지우지 못했습니다. 소식은 그대로 두었습니다.");
+      return;
+    }
     if (post.custom) deleteCustomNews(post.id);
     else {
       const current = loadSiteSettings();
@@ -81,150 +101,203 @@ export function NewsStudio() {
       setPosts((current) => current.filter((item) => item.id !== post.id));
     }
     setEditing(null);
+    setPendingDelete(null);
   }
 
   function create() {
-    const post = addCustomNews({ category: "소식", title: "새 소식", summary: "", body: [""] });
-    setEditing({ ...post, custom: true });
+    setMessage("");
+    setPendingDelete(null);
+    setEditing({
+      id: createId(),
+      category: "소식",
+      title: "",
+      summary: "",
+      body: [""],
+      date: formatDateLabel(),
+      custom: true,
+    });
+  }
+
+  if (editing) {
+    return (
+      <div>
+        <NewsForm
+          key={editing.id}
+          post={editing}
+          message={message}
+          onChange={setEditing}
+          onSave={() => save(editing, false)}
+          onSaveAndClose={() => save(editing, true)}
+          onClose={() => {
+            setMessage("");
+            setEditing(null);
+          }}
+          onDelete={() => remove(editing)}
+        />
+      </div>
+    );
   }
 
   return (
-    <div>
-      {editing ? (
-        <button type="button" className="border border-[#111111] px-3 py-2 text-xs tracking-[0.12em]" onClick={() => setEditing(null)}>
-          ← 목록으로
-        </button>
-      ) : (
-        <>
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-lg font-medium">소식</h2>
-              <p className="mt-2 text-sm text-[#8a8a8a]">소식을 고르면 입력과 상세 화면을 함께 봅니다.</p>
-            </div>
-            <button type="button" className={primaryButtonClass} onClick={create}>
-              새 소식
-            </button>
-          </div>
-          <ul className="mt-6 border-t border-[#eaeaea]">
-            {visible.map((post, index) => (
-              <li key={post.id} className="flex flex-wrap items-center gap-3 border-b border-[#eaeaea] py-4 text-sm">
-                <span className="w-8 tabular-nums text-[#8a8a8a]">{String(index + 1).padStart(2, "0")}</span>
-                <span className="border border-[#111111] px-1.5 py-0.5 text-[11px]">{post.category}</span>
-                <button type="button" className="min-w-0 flex-1 text-left font-medium hover:underline" onClick={() => setEditing(post)}>
-                  {post.title}
-                </button>
-                <span className="text-xs text-[#8a8a8a]">{post.date}</span>
-                <button type="button" className="border border-[#111111] px-2.5 py-1.5 text-[11px] tracking-[0.08em]" onClick={() => setEditing(post)}>
-                  수정
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {editing ? (
-        <div className="mt-6 lg:grid lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:items-start lg:gap-8">
-          <NewsForm key={editing.id} post={editing} onChange={setEditing} onSave={() => save(editing)} onDelete={() => remove(editing)} />
-          <NewsPreview post={editing} />
+    <section>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-medium">소식</h2>
+          <p className="mt-2 text-sm leading-6 text-[#8a8a8a]">소식을 고르면 입력과 상세 화면을 함께 봅니다. 저장해야 소식 목록에 올라갑니다.</p>
         </div>
-      ) : null}
-      {message ? <p className="mt-6 text-sm">{message}</p> : null}
-    </div>
+        <button type="button" className={primaryButtonClass} onClick={create}>
+          새 소식
+        </button>
+      </div>
+      {message ? <p className="mt-4 text-sm">{message}</p> : null}
+      <ul className="mt-6 border-t border-[#eaeaea]">
+        {visible.map((post, index) => (
+          <li key={post.id} className="flex flex-wrap items-center gap-3 border-b border-[#eaeaea] py-4 text-sm">
+            <span className="w-8 tabular-nums text-[#8a8a8a]">{String(index + 1).padStart(2, "0")}</span>
+            <span className="border border-[#111111] px-1.5 py-0.5 text-[11px] tracking-[0.08em]">{post.category}</span>
+            <button type="button" className="min-w-0 flex-1 text-left font-medium hover:underline" onClick={() => setEditing(post)}>
+              {post.title}
+            </button>
+            <span className="text-xs text-[#8a8a8a]">{post.date}</span>
+            <button type="button" className={rowAction} onClick={() => setEditing(post)}>
+              수정
+            </button>
+            {pendingDelete === post.id ? (
+              <button
+                type="button"
+                className="bg-[#111111] px-2.5 py-1.5 text-[11px] tracking-[0.08em] text-white"
+                onClick={() => remove(post)}
+              >
+                정말 삭제
+              </button>
+            ) : (
+              <button type="button" className={rowAction} onClick={() => setPendingDelete(post.id)}>
+                삭제
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
 function NewsForm({
   post,
+  message,
   onChange,
   onSave,
+  onSaveAndClose,
+  onClose,
   onDelete,
 }: {
   post: FeedPost;
+  message: string;
   onChange: (post: FeedPost) => void;
   onSave: () => void;
+  onSaveAndClose: () => void;
+  onClose: () => void;
   onDelete: () => void;
 }) {
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const ready = Boolean(post.title.trim());
+
   return (
     <section>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label className="block text-sm">
-          카테고리
-          <select
-            value={post.category}
-            onChange={(event) => onChange({ ...post, category: event.target.value as NewsCategory })}
-            className={inputClass}
-          >
-            <option value="소식">소식</option>
-            <option value="공지">공지</option>
-          </select>
-        </label>
-        <label className="block text-sm">
-          날짜
-          <input value={post.date} onChange={(event) => onChange({ ...post, date: event.target.value })} className={inputClass} />
-        </label>
-      </div>
-      <label className="mt-4 block text-sm">
-        제목
-        <input value={post.title} onChange={(event) => onChange({ ...post, title: event.target.value })} className={inputClass} />
-      </label>
-      <label className="mt-4 block text-sm">
-        요약
-        <input value={post.summary} onChange={(event) => onChange({ ...post, summary: event.target.value })} className={inputClass} />
-      </label>
-      <TagEditor tags={post.tags ?? []} onChange={(tags) => onChange({ ...post, tags })} />
-      <ImageField
-        label="목록 썸네일"
-        value={post.image ?? ""}
-        onChange={(image) => onChange({ ...post, image })}
-        hint="소식 목록 카드에 보이는 가로 사진입니다. 배경 이미지를 비우면 상세 페이지 위 사진으로도 씁니다. 권장 1600×900px, 가로 16:9."
-      />
-      <ImageField
-        label="배경 이미지 (선택)"
-        value={post.backgroundImage ?? ""}
-        onChange={(backgroundImage) => onChange({ ...post, backgroundImage })}
-        hint="소식 상세 페이지 맨 위와 본문 뒤에 깔리는 가로 사진입니다. 비워 두면 목록 썸네일을 쓰고, 썸네일도 없으면 흰 배경입니다. 권장 1920×1080px, 가로 16:9."
-      />
-      <DetailImages
-        images={post.detailImages ?? []}
-        onChange={(detailImages) => onChange({ ...post, detailImages })}
-      />
-      <FactEditor facts={post.facts ?? []} onChange={(facts) => onChange({ ...post, facts })} />
-      <label className="mt-8 block text-sm">
-        바로가기 문구
-        <input
-          value={post.link?.label ?? ""}
-          onChange={(event) => onChange({ ...post, link: { label: event.target.value, href: post.link?.href ?? "" } })}
-          placeholder="엔트리 신청"
-          className={inputClass}
-        />
-      </label>
-      <label className="mt-4 block text-sm">
-        바로가기 주소
-        <input
-          value={post.link?.href ?? ""}
-          onChange={(event) => onChange({ ...post, link: { label: post.link?.label ?? "", href: event.target.value } })}
-          placeholder="/tournaments 또는 https://"
-          className={inputClass}
-        />
-      </label>
-      <p className="mt-2 text-xs leading-5 text-[#8a8a8a]">문구와 주소를 모두 적으면 핵심 안내 아래에 버튼이 나옵니다.</p>
-      <label className="mt-8 block text-sm">
-        본문
-        <textarea
-          value={post.body.join("\n")}
-          onChange={(event) => onChange({ ...post, body: event.target.value.split("\n") })}
-          rows={6}
-          placeholder="문단은 줄을 바꿔 구분합니다."
-          className={inputClass}
-        />
-      </label>
-      <div className="mt-8 flex gap-4">
-        <button type="button" className={primaryButtonClass} onClick={onSave}>
+      <div className="relative z-20 flex flex-wrap items-center gap-2">
+        <button type="button" className={quietButton} onClick={onClose}>
+          ← 뒤로가기
+        </button>
+        <button type="button" className={primaryButtonClass} onClick={onSave} disabled={!ready}>
           저장
         </button>
-        <button type="button" className="text-xs underline" onClick={onDelete}>
-          삭제
+        <button type="button" className={quietButton} onClick={onSaveAndClose} disabled={!ready}>
+          저장 후 돌아가기
         </button>
+        {message ? <p className="text-sm">{message}</p> : null}
+      </div>
+      <div className="mt-4">
+        {confirmDelete ? (
+          <button type="button" className="bg-[#111111] px-3 py-2 text-xs tracking-[0.12em] text-white" onClick={onDelete}>
+            정말 삭제
+          </button>
+        ) : (
+          <button type="button" className="text-xs underline" onClick={() => setConfirmDelete(true)}>
+            이 소식 삭제
+          </button>
+        )}
+      </div>
+      <div className="mt-6 lg:grid lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:items-start lg:gap-8">
+        <div className="lg:pb-[calc(100dvh-14rem)]">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block text-sm">
+              카테고리
+              <select
+                value={post.category}
+                onChange={(event) => onChange({ ...post, category: event.target.value as NewsCategory })}
+                className={inputClass}
+              >
+                <option value="소식">소식</option>
+                <option value="공지">공지</option>
+              </select>
+            </label>
+            <label className="block text-sm">
+              날짜
+              <input value={post.date} onChange={(event) => onChange({ ...post, date: event.target.value })} className={inputClass} />
+            </label>
+          </div>
+          <label className="mt-4 block text-sm">
+            제목
+            <input value={post.title} onChange={(event) => onChange({ ...post, title: event.target.value })} className={inputClass} />
+          </label>
+          <label className="mt-4 block text-sm">
+            요약
+            <input value={post.summary} onChange={(event) => onChange({ ...post, summary: event.target.value })} className={inputClass} />
+          </label>
+          <TagEditor tags={post.tags ?? []} onChange={(tags) => onChange({ ...post, tags })} />
+          <ImageField
+            label="목록 썸네일"
+            value={post.image ?? ""}
+            onChange={(image) => onChange({ ...post, image })}
+            hint="목록 카드용. 권장 1600×900px, 가로 16:9. 카드에서는 가운데 기준으로 잘라 고정 칸에 맞춥니다. 상세에서는 잘리지 않고 전체가 보입니다."
+          />
+          <DetailImages images={post.detailImages ?? []} onChange={(detailImages) => onChange({ ...post, detailImages })} />
+          <FactEditor facts={post.facts ?? []} onChange={(facts) => onChange({ ...post, facts })} />
+          <label className="mt-8 block text-sm">
+            바로가기 문구
+            <input
+              value={post.link?.label ?? ""}
+              onChange={(event) => onChange({ ...post, link: { label: event.target.value, href: post.link?.href ?? "" } })}
+              placeholder="엔트리 신청"
+              className={inputClass}
+            />
+          </label>
+          <label className="mt-4 block text-sm">
+            바로가기 주소
+            <input
+              value={post.link?.href ?? ""}
+              onChange={(event) => onChange({ ...post, link: { label: post.link?.label ?? "", href: event.target.value } })}
+              placeholder="/tournaments 또는 https://"
+              className={inputClass}
+            />
+          </label>
+          <p className="mt-2 text-xs leading-5 text-[#8a8a8a]">문구와 주소를 모두 적으면 핵심 안내 아래에 버튼이 나옵니다.</p>
+          <label className="mt-8 block text-sm">
+            본문
+            <textarea
+              value={post.body.join("\n")}
+              onChange={(event) => onChange({ ...post, body: event.target.value.split("\n") })}
+              rows={6}
+              placeholder="문단은 줄을 바꿔 구분합니다."
+              className={inputClass}
+            />
+          </label>
+        </div>
+        <div className="mt-8 lg:mt-0 lg:self-stretch">
+          <div className="lg:sticky lg:top-[12.25rem] lg:flex lg:max-h-[calc(100dvh-13.5rem)] lg:flex-col">
+            <NewsPreview post={post} />
+          </div>
+        </div>
       </div>
     </section>
   );
@@ -272,7 +345,7 @@ function DetailImages({ images, onChange }: { images: string[]; onChange: (image
     <div className="mt-8 border-t border-[#eaeaea] pt-6">
       <h3 className="text-sm font-medium">상세 본문 이미지</h3>
       <p className="mt-2 text-xs leading-5 text-[#8a8a8a]">
-        여러 장을 한 번에 고르면 순서대로 줄여 저장합니다. 권장 가로 1600px, 세로는 자유. 긴 포스터는 잘리지 않고 세로로 이어집니다.
+        본문 사진. 권장 가로 1600px, 세로는 자유. 상세 본문에서는 잘리지 않고 전체가 보입니다.
       </p>
       <input
         type="file"
@@ -310,8 +383,9 @@ function DetailImages({ images, onChange }: { images: string[]; onChange: (image
                 type="button"
                 className="underline"
                 onClick={() => {
-                  void deleteAsset(src);
-                  onChange(images.filter((_, item) => item !== index));
+                  void deleteAsset(src)
+                    .then(() => onChange(images.filter((_, item) => item !== index)))
+                    .catch(() => setError("사진을 지우지 못했습니다. 다시 시도해 주세요."));
                 }}
               >
                 삭제
@@ -437,64 +511,58 @@ function TagEditor({ tags, onChange }: { tags: string[]; onChange: (tags: string
 }
 
 function NewsPreview({ post }: { post: FeedPost }) {
-  const scene = backdropImage(post.backgroundImage, post.image);
-  const hero = Boolean(scene);
   const images = (post.detailImages ?? []).filter((src) => src && src !== post.image && src !== post.backgroundImage);
   const facts = (post.facts ?? []).filter((item) => item.label.trim() || item.value.trim());
   const tags = (post.tags ?? []).map((tag) => tag.replace(/^#+/, "").trim()).filter(Boolean);
   const paragraphs = post.body.map((line) => line.trim()).filter(Boolean);
   return (
-    <aside className="border border-[#eaeaea] bg-[#f7f7f7] lg:sticky lg:top-[12.25rem] lg:max-h-[calc(100vh-13.5rem)] lg:overflow-y-auto">
-      <div className="border-b border-[#eaeaea] bg-white px-4 py-3">
+    <aside className="border border-[#eaeaea] bg-white lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+      <div className="border-b border-[#eaeaea] px-4 py-3">
         <p className="text-sm font-medium">소식 미리보기</p>
         <p className="mt-1 text-[11px] leading-5 text-[#8a8a8a]">상세 화면에 보이는 모습입니다. 저장 전에도 바로 반영됩니다.</p>
       </div>
-      <article className="bg-white">
-        <div className={`relative overflow-hidden ${hero ? "min-h-56 bg-[#111111] text-white" : "px-4 pt-4"}`}>
-          {hero ? (
-            <>
-              <AssetView src={scene} alt="" className="absolute inset-0 h-full w-full object-cover" />
-              <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(17,17,17,0.18)_0%,rgba(17,17,17,0.08)_42%,rgba(17,17,17,0.78)_100%)]" />
-            </>
+      <article className="p-4">
+        <p className="text-xs text-[#6e6e73]">소식 목록</p>
+        <div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h2 className="text-2xl font-medium leading-tight">{post.title || "제목"}</h2>
+          <p className="text-sm text-[#6e6e73]">{post.category}</p>
+        </div>
+        <p className="mt-2 text-sm text-[#6e6e73]">{post.date || "날짜"}</p>
+        {post.summary ? <p className="mt-3 text-sm leading-6 text-[#6e6e73]">{post.summary}</p> : null}
+        {tags.length > 0 ? <p className="mt-3 text-sm text-[#6e6e73]">{tags.map((tag) => `#${tag}`).join("  ")}</p> : null}
+        <div className="mt-6 space-y-3">
+          {post.image ? (
+            <div className="overflow-hidden rounded-[22px] bg-[#f5f5f7] p-3">
+              <AssetView src={post.image} alt="" className="detail-photo block h-auto w-full" />
+            </div>
           ) : null}
-          <div className={`relative z-10 ${hero ? "flex min-h-56 flex-col justify-end p-4" : ""}`}>
-            <p className={`text-[11px] tracking-[0.14em] ${hero ? "text-white/75" : "text-[#8a8a8a]"}`}>
-              {post.date || "날짜"} · {post.category}
-            </p>
-            <h2 className="mt-2 text-2xl font-medium leading-tight">{post.title || "제목"}</h2>
-            {tags.length > 0 ? <p className={`mt-3 text-xs ${hero ? "text-white/70" : "text-[#8a8a8a]"}`}>{tags.map((tag) => `#${tag}`).join("  ")}</p> : null}
-            <p className={`mt-3 text-sm leading-6 ${hero ? "text-white/85" : "text-[#6d6d6d]"}`}>{post.summary || "요약"}</p>
+          <div className="space-y-3 rounded-[22px] bg-[#f5f5f7] p-4 text-sm leading-7">
+            {paragraphs.length > 0 ? paragraphs.map((line) => <p key={line}>{line}</p>) : <p className="text-[#b5b5b5]">본문</p>}
           </div>
+          {facts.length > 0 || (post.link?.label && post.link.href) ? (
+            <div className="rounded-[22px] bg-[#f5f5f7] p-4">
+              {facts.length > 0 ? (
+                <dl>
+                  {facts.map((item) => (
+                    <div key={item.id} className="border-b border-[#e5e5ea] py-2 text-sm last:border-b-0">
+                      <dt className="text-xs text-[#6e6e73]">{item.label || "항목"}</dt>
+                      <dd>{item.value || "내용"}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : null}
+              {post.link?.label && post.link.href ? (
+                <p className={`${facts.length > 0 ? "mt-3" : ""} inline-block bg-[#111111] px-4 py-2 text-xs text-white`}>{post.link.label}</p>
+              ) : null}
+            </div>
+          ) : null}
+          {images.map((src, index) => (
+            <div key={`${src}-${index}`} className="overflow-hidden rounded-[22px] bg-[#f5f5f7] p-3">
+              <AssetView src={src} alt="" className="detail-photo block h-auto w-full" />
+            </div>
+          ))}
         </div>
-        <div className="space-y-3 p-4 text-sm leading-7">
-          {paragraphs.length > 0 ? paragraphs.map((line) => <p key={line}>{line}</p>) : <p className="text-[#b5b5b5]">본문</p>}
-        </div>
-        {facts.length > 0 || (post.link?.label && post.link.href) ? (
-          <div className="mx-4 mb-4 border-l-4 border-[#111111] py-1 pl-4">
-            {facts.length > 0 ? (
-              <dl>
-                {facts.map((item) => (
-                  <div key={item.id} className="border-b border-[#eaeaea] py-2 text-sm">
-                    <dt className="text-xs text-[#8a8a8a]">{item.label || "항목"}</dt>
-                    <dd>{item.value || "내용"}</dd>
-                  </div>
-                ))}
-              </dl>
-            ) : null}
-            {post.link?.label && post.link.href ? (
-              <p className={`${facts.length > 0 ? "mt-4" : ""} inline-block bg-[#111111] px-4 py-2 text-xs text-white`}>{post.link.label}</p>
-            ) : null}
-          </div>
-        ) : null}
-        {images.length > 0 ? (
-          <div className="space-y-4 px-4 pb-4">
-            {images.map((src, index) => (
-              <AssetView key={`${src}-${index}`} src={src} alt="" className="block h-auto w-full bg-[#f7f7f7] object-contain" />
-            ))}
-          </div>
-        ) : null}
       </article>
     </aside>
   );
 }
-

@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { Placeholder } from "@/components/Placeholder";
 import { useLocale } from "@/components/useLocale";
-import { useVideoThumb, VideoThumb } from "@/components/VideoThumb";
+import { VideoThumb } from "@/components/VideoThumb";
 import { resolveEmbed } from "@/lib/embed";
 import { loadVideoFile } from "@/lib/media-store";
 import type { PlayerMode, SiteSettings, VideoSlot } from "@/lib/site-settings";
@@ -112,8 +113,7 @@ function slotLabel(slot: VideoSlot, player: { mainFallback: string; subFallback:
 }
 
 function primeMuted(node: HTMLVideoElement | null) {
-  if (!node || node.dataset.primed === "1") return;
-  node.dataset.primed = "1";
+  if (!node || node.dataset.userSound === "1") return;
   node.muted = true;
 }
 
@@ -196,72 +196,7 @@ function LinkStage({
   if (target.kind === "file") {
     return <MediaStage kind="file" src={target.src} title={t.player.videoTitle} />;
   }
-  return <YouTubeStage embedSrc={target.src} pageUrl={url} thumbnail={thumbnail} title={t.player.videoTitle} />;
-}
-
-function YouTubeStage({
-  embedSrc,
-  pageUrl,
-  thumbnail,
-  title,
-}: {
-  embedSrc: string;
-  pageUrl: string;
-  thumbnail: string;
-  title: string;
-}) {
-  const poster = useVideoThumb(thumbnail, pageUrl);
-  const [started, setStarted] = useState(false);
-  const [wide, setWide] = useState(false);
-
-  useEffect(() => {
-    const media = window.matchMedia("(min-width: 640px)");
-    const sync = () => setWide(media.matches);
-    sync();
-    media.addEventListener("change", sync);
-    return () => media.removeEventListener("change", sync);
-  }, []);
-
-  const showFrame = started || wide;
-  return (
-    <div className="relative aspect-video w-full bg-black">
-      {showFrame ? (
-        <iframe
-          title={title}
-          src={playbackSrc(embedSrc)}
-          className="absolute inset-0 h-full w-full border-0"
-          referrerPolicy="strict-origin-when-cross-origin"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
-          allowFullScreen
-        />
-      ) : (
-        <button type="button" onClick={() => setStarted(true)} className="absolute inset-0" aria-label={title}>
-          {poster ? <img src={poster} alt="" className="absolute inset-0 h-full w-full object-cover" /> : null}
-          <span className="absolute inset-0 flex items-center justify-center bg-black/20">
-            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-black text-white">
-              <PlayIcon />
-            </span>
-          </span>
-        </button>
-      )}
-    </div>
-  );
-}
-
-function playbackSrc(src: string) {
-  try {
-    const url = new URL(src);
-    const id = url.pathname.match(/\/embed\/([\w-]{6,})/)?.[1];
-    if (!id) return src;
-    url.searchParams.set("autoplay", "1");
-    url.searchParams.set("playsinline", "1");
-    url.searchParams.set("rel", "0");
-    url.searchParams.set("controls", "1");
-    if (typeof window !== "undefined") url.searchParams.set("origin", window.location.origin);
-    return url.toString();
-  } catch {
-    return src;
-  }
+  return <MediaStage kind="youtube" src={target.src} title={t.player.videoTitle} />;
 }
 
 function SoopStage({ url, frameRef }: { url: string; frameRef: RefObject<HTMLIFrameElement | null> }) {
@@ -272,43 +207,71 @@ function SoopStage({ url, frameRef }: { url: string; frameRef: RefObject<HTMLIFr
     return <FallbackStage text={t.player.badSoop} openUrl={/^https?:\/\//i.test(url) ? url : undefined} />;
   }
   return (
-    <div>
-      <EmbedFrame title={t.player.soopTitle} src={target.src} frameRef={frameRef} />
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-3">
-        <p className="text-sm leading-6 text-[#6d6d6d]">{t.player.soopNote}</p>
-        <a
-          href={target.openUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="shrink-0 border border-[#111111] px-3 py-1.5 text-xs tracking-[0.12em]"
-        >
-          {t.player.openSoop}
-        </a>
-      </div>
-    </div>
+    <SoopPlayer title={t.player.soopTitle} src={target.src} note={t.player.soopNote} openLabel={t.player.openSoop} openUrl={target.openUrl} frameRef={frameRef} />
   );
 }
 
-function EmbedFrame({
+function SoopPlayer({
   title,
   src,
+  note,
+  openLabel,
+  openUrl,
   frameRef,
 }: {
   title: string;
   src: string;
+  note: string;
+  openLabel: string;
+  openUrl: string;
   frameRef: RefObject<HTMLIFrameElement | null>;
 }) {
+  const shellRef = useRef<HTMLDivElement>(null);
+  const [full, setFull] = useState(false);
+
+  useEffect(() => {
+    const sync = () => setFull(document.fullscreenElement === shellRef.current);
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
+
+  function toggleFull() {
+    const node = shellRef.current;
+    if (!node) return;
+    if (document.fullscreenElement === node) void document.exitFullscreen();
+    else void node.requestFullscreen();
+  }
+
   return (
-    <div className="relative aspect-video w-full">
-      <iframe
-        ref={frameRef}
-        title={title}
-        src={src}
-        className="absolute inset-0 h-full w-full border-0"
-        referrerPolicy="strict-origin-when-cross-origin"
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
-        allowFullScreen
-      />
+    <div>
+      <div ref={shellRef} className={full ? "flex h-full flex-col bg-black" : "bg-black"}>
+        <div className={full ? "relative min-h-0 flex-1" : "relative aspect-video w-full"}>
+          <iframe
+            ref={frameRef}
+            title={title}
+            src={src}
+            className="absolute inset-0 h-full w-full border-0"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+            allowFullScreen
+          />
+        </div>
+        <PlaybackBar
+          play={{ current: 0, duration: 0, paused: false, muted: true, volume: 0, live: true }}
+          full={full}
+          showTransport={false}
+          onToggle={() => undefined}
+          onSeek={() => undefined}
+          onVolume={() => undefined}
+          onFullscreen={toggleFull}
+        />
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-3">
+        <p className="text-sm leading-6 text-[#6d6d6d]">{note}</p>
+        <a href={openUrl} target="_blank" rel="noreferrer" className="shrink-0 border border-[#111111] px-3 py-1.5 text-xs tracking-[0.12em]">
+          {openLabel}
+        </a>
+      </div>
     </div>
   );
 }
@@ -341,6 +304,7 @@ type PlayState = {
   paused: boolean;
   muted: boolean;
   volume: number;
+  live: boolean;
 };
 
 function MediaStage({ kind, src, title }: { kind: "file" | "youtube"; src: string; title: string }) {
@@ -388,6 +352,7 @@ function MediaStage({ kind, src, title }: { kind: "file" | "youtube"; src: strin
             autoPlay
             loop
             playsInline
+            onPlay={(event) => primeMuted(event.currentTarget)}
             className="absolute inset-0 h-full w-full bg-black"
           />
         ) : (
@@ -405,11 +370,12 @@ function MediaStage({ kind, src, title }: { kind: "file" | "youtube"; src: strin
         )}
       </div>
       <PlaybackBar
-        className={kind === "file" || chromeless ? "" : "hidden"}
         play={play}
         full={full}
         onToggle={() => togglePlayback(kind, videoRef.current, frameRef.current, play.paused)}
+        allowSeek={kind === "file" && !play.live}
         onSeek={(value) => seekPlayback(kind, videoRef.current, frameRef.current, value)}
+        onSkip={(delta) => skipFile(videoRef.current, delta)}
         onVolume={(value) => volumePlayback(kind, videoRef.current, frameRef.current, value)}
         onFullscreen={toggleFull}
       />
@@ -421,16 +387,22 @@ function PlaybackBar({
   className = "",
   play,
   full,
+  showTransport = true,
   onToggle,
+  allowSeek = false,
   onSeek,
+  onSkip,
   onVolume,
   onFullscreen,
 }: {
   className?: string;
   play: PlayState;
   full: boolean;
+  showTransport?: boolean;
+  allowSeek?: boolean;
   onToggle: () => void;
   onSeek: (value: number) => void;
+  onSkip?: (delta: number) => void;
   onVolume: (value: number) => void;
   onFullscreen: () => void;
 }) {
@@ -440,38 +412,85 @@ function PlaybackBar({
   if (!quiet && play.volume > 0) held.current = play.volume;
   return (
     <div className={`flex items-center gap-3 bg-[#111111] px-3 py-2 text-[11px] text-white ${className}`}>
-      <button type="button" onClick={onToggle} className="inline-flex h-7 w-7 shrink-0 items-center justify-center" aria-label={play.paused ? t.player.play : t.player.pause}>
-        {play.paused ? <PlayIcon /> : <PauseIcon />}
-      </button>
-      <span className="w-10 shrink-0 tabular-nums text-[#d0d0d0]">{clock(play.current)}</span>
-      <input
-        type="range"
-        min={0}
-        max={play.duration > 0 ? play.duration : 0}
-        step={0.1}
-        value={Math.min(play.current, play.duration || 0)}
-        onChange={(event) => onSeek(Number(event.target.value))}
-        aria-label={t.player.seek}
-        className="h-1 min-w-0 flex-1 accent-white"
-      />
-      <span className="w-10 shrink-0 text-right tabular-nums text-[#d0d0d0]">{clock(play.duration)}</span>
-      <button type="button" onClick={() => onVolume(quiet ? held.current || 1 : 0)} className="inline-flex h-7 w-7 shrink-0 items-center justify-center" aria-label={quiet ? t.player.soundOn : t.player.soundOff}>
-        {quiet ? <MutedIcon /> : <SoundIcon />}
-      </button>
-      <input
-        type="range"
-        min={0}
-        max={1}
-        step={0.05}
-        value={quiet ? 0 : play.volume}
-        onChange={(event) => onVolume(Number(event.target.value))}
-        aria-label={t.player.volume}
-        className="h-1 w-16 shrink-0 accent-white"
-      />
+      {showTransport ? (
+        <button type="button" onClick={onToggle} className="inline-flex h-7 w-7 shrink-0 items-center justify-center" aria-label={play.paused ? t.player.play : t.player.pause}>
+          {play.paused ? <PlayIcon /> : <PauseIcon />}
+        </button>
+      ) : null}
+      {play.live ? (
+        <span className="min-w-0 flex-1 text-[11px] tracking-[0.16em]">{t.player.liveNow}</span>
+      ) : (
+        <Timeline play={play} allowSeek={allowSeek} onSeek={onSeek} onSkip={onSkip} />
+      )}
+      {showTransport ? (
+        <>
+          <button type="button" onClick={() => onVolume(quiet ? held.current || 1 : 0)} className="inline-flex h-7 w-7 shrink-0 items-center justify-center" aria-label={quiet ? t.player.soundOn : t.player.soundOff}>
+            {quiet ? <MutedIcon /> : <SoundIcon />}
+          </button>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={quiet ? 0 : play.volume}
+            onChange={(event) => onVolume(Number(event.target.value))}
+            aria-label={t.player.volume}
+            className="h-1 w-16 shrink-0 accent-white"
+          />
+        </>
+      ) : null}
       <button type="button" onClick={onFullscreen} className="inline-flex h-7 w-7 shrink-0 items-center justify-center" aria-label={full ? t.player.exitFullscreen : t.player.fullscreen}>
         {full ? <ExitFullIcon /> : <FullIcon />}
       </button>
     </div>
+  );
+}
+
+function Timeline({
+  play,
+  allowSeek,
+  onSeek,
+  onSkip,
+}: {
+  play: PlayState;
+  allowSeek: boolean;
+  onSeek: (value: number) => void;
+  onSkip?: (delta: number) => void;
+}) {
+  const { t } = useLocale();
+  const span = play.duration > 0 ? play.duration : 0;
+  const progress = span > 0 ? Math.min(100, (play.current / span) * 100) : 0;
+  return (
+    <>
+      {allowSeek ? (
+        <button type="button" onClick={() => onSkip?.(-10)} className="shrink-0 px-1 text-[11px] tracking-wide" aria-label={t.player.skipBack}>
+          -10
+        </button>
+      ) : null}
+      <span className="w-14 shrink-0 tabular-nums text-[#d0d0d0]">{clock(play.current)}</span>
+      {allowSeek ? (
+        <input
+          type="range"
+          min={0}
+          max={span}
+          step={0.1}
+          value={Math.min(play.current, span)}
+          onChange={(event) => onSeek(Number(event.target.value))}
+          aria-label={t.player.seek}
+          className="h-1 min-w-0 flex-1 accent-white"
+        />
+      ) : (
+        <span className="relative h-1 min-w-0 flex-1 bg-white/25" aria-hidden="true">
+          <span className="absolute inset-y-0 left-0 bg-white" style={{ width: `${progress}%` }} />
+        </span>
+      )}
+      <span className="w-14 shrink-0 text-right tabular-nums text-[#d0d0d0]">{clock(play.duration)}</span>
+      {allowSeek ? (
+        <button type="button" onClick={() => onSkip?.(10)} className="shrink-0 px-1 text-[11px] tracking-wide" aria-label={t.player.skipForward}>
+          +10
+        </button>
+      ) : null}
+    </>
   );
 }
 
@@ -531,7 +550,7 @@ function usePlayback(
   videoRef: RefObject<HTMLVideoElement | null>,
   frameRef: RefObject<HTMLIFrameElement | null>,
 ) {
-  const [play, setPlay] = useState<PlayState>({ current: 0, duration: 0, paused: false, muted: true, volume: 1 });
+  const [play, setPlay] = useState<PlayState>({ current: 0, duration: 0, paused: false, muted: true, volume: 1, live: false });
 
   useEffect(() => {
     if (kind !== "file") return;
@@ -544,6 +563,7 @@ function usePlayback(
         paused: node.paused,
         muted: node.muted || node.volume === 0,
         volume: node.volume,
+        live: node.duration === Infinity,
       });
     };
     sync();
@@ -573,19 +593,35 @@ function usePlayback(
       commandYouTube(frame, "getPlayerState");
       commandYouTube(frame, "isMuted");
       commandYouTube(frame, "getVolume");
+      commandYouTube(frame, "getVideoData");
     }, 500);
     function onMessage(event: MessageEvent) {
       if (event.source !== frameRef.current?.contentWindow) return;
       const data = readYouTubeMessage(event.data);
       if (!data?.info || typeof data.info !== "object") return;
       const info = data.info;
-      setPlay((current) => ({
-        current: numberOr(info.currentTime, current.current),
-        duration: numberOr(info.duration, current.duration),
-        paused: typeof info.playerState === "number" ? info.playerState !== 1 : current.paused,
-        muted: typeof info.muted === "boolean" ? info.muted : current.muted,
-        volume: typeof info.volume === "number" ? info.volume / 100 : current.volume,
-      }));
+      const videoData = info.videoData;
+      const reportedLive =
+        typeof videoData === "object" &&
+        videoData !== null &&
+        ("isLive" in videoData ? Boolean(videoData.isLive) : "isLiveContent" in videoData ? Boolean(videoData.isLiveContent) : false);
+      setPlay((current) => {
+        const duration = numberOr(info.duration, current.duration);
+        const state = typeof info.playerState === "number" ? info.playerState : null;
+        const started = state !== null && state !== -1;
+        const elapsed = numberOr(info.currentTime, current.current);
+        const live =
+          reportedLive ||
+          (typeof info.duration === "number" && info.duration === 0 && elapsed > 15 && started);
+        return {
+          current: numberOr(info.currentTime, current.current),
+          duration: live ? 0 : duration,
+          paused: state !== null ? state !== 1 : current.paused,
+          muted: typeof info.muted === "boolean" ? info.muted : current.muted,
+          volume: typeof info.volume === "number" ? info.volume / 100 : current.volume,
+          live,
+        };
+      });
     }
     window.addEventListener("message", onMessage);
     return () => {
@@ -612,14 +648,25 @@ function seekPlayback(kind: "file" | "youtube", video: HTMLVideoElement | null, 
     if (video) video.currentTime = value;
     return;
   }
-  commandYouTube(frame, "seekTo", [value, true]);
+  void frame;
+}
+
+function skipFile(video: HTMLVideoElement | null, delta: number) {
+  if (!video) return;
+  const duration = Number.isFinite(video.duration) ? video.duration : video.currentTime + Math.abs(delta);
+  video.currentTime = Math.min(Math.max(0, video.currentTime + delta), duration);
 }
 
 function volumePlayback(kind: "file" | "youtube", video: HTMLVideoElement | null, frame: HTMLIFrameElement | null, value: number) {
   if (kind === "file") {
     if (!video) return;
-    video.muted = value === 0;
-    video.volume = value;
+    if (value === 0) {
+      video.muted = true;
+    } else {
+      video.dataset.userSound = "1";
+      video.muted = false;
+      video.volume = value;
+    }
     return;
   }
   if (value === 0) commandYouTube(frame, "mute");
@@ -668,8 +715,8 @@ function clock(seconds: number) {
 
 function EmptyStage({ text }: { text: string }) {
   return (
-    <div className="flex aspect-video items-center justify-center px-4 text-center text-xs leading-5 text-[#8a8a8a]">
-      {text}
+    <div className="aspect-video w-full">
+      <Placeholder label={text} />
     </div>
   );
 }

@@ -3,8 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AssetView } from "@/components/AssetView";
-import { FadeUp } from "@/components/FadeUp";
-import { backdropImage, HeroBackdrop } from "@/components/HeroBackdrop";
 import { primaryButtonClass } from "@/components/formStyles";
 import { useLocale } from "@/components/useLocale";
 import { useSiteSettings } from "@/components/useSiteSettings";
@@ -32,7 +30,7 @@ export function NewsArticle({ id, source }: { id: string; source: NewsPost | nul
     return (
       <div className="py-16">
         <p className="text-2xl font-medium">{t.missing.news}</p>
-        <Link href="/news" className="mt-6 inline-block text-sm hover:underline">
+        <Link href="/news" className="btn-secondary mt-6">
           {t.pages.backToNews}
         </Link>
       </div>
@@ -40,65 +38,60 @@ export function NewsArticle({ id, source }: { id: string; source: NewsPost | nul
   }
 
   const post = applyNewsOverrides([localizeNews(base, locale)], settings)[0];
-  const scene = backdropImage(post.backgroundImage, post.image);
-  const hero = Boolean(scene);
   const images = (post.detailImages ?? []).filter((src) => src && src !== post.image && src !== post.backgroundImage);
   const facts = (post.facts ?? []).filter((item) => item.label.trim() || item.value.trim());
   const tags = (post.tags ?? []).map((tag) => tag.replace(/^#+/, "").trim()).filter(Boolean);
+  const paragraphs = post.body.map((line) => line.trim()).filter(Boolean);
 
   return (
-    <article className="pb-20">
-      <HeroBackdrop
-        src={scene}
-        after={
-          <>
-      <FadeUp className="mx-auto mt-12 max-w-3xl">
-        <div className="space-y-6 text-sm leading-8">
-          {post.body.map((paragraph) => (
-            <p key={paragraph}>{paragraph}</p>
-          ))}
-        </div>
-      </FadeUp>
-      {facts.length > 0 || post.link?.label ? (
-        <FadeUp className="mx-auto mt-16 max-w-3xl border-l-4 border-[#111111] py-2 pl-6 sm:pl-8">
-          {facts.length > 0 ? (
-            <dl>
-              {facts.map((item) => (
-                <div key={item.id} className="grid gap-2 border-b border-[#eaeaea] py-5 sm:grid-cols-[8rem_1fr] sm:gap-10">
-                  <dt className="text-sm font-semibold tracking-wide">{item.label}</dt>
-                  <dd className="whitespace-pre-line text-sm leading-7">{item.value}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : null}
-          <NewsCta link={post.link} className={facts.length > 0 ? "mt-8" : ""} />
-        </FadeUp>
-      ) : null}
-      {images.length > 0 ? (
-        <div className="mx-auto mt-16 max-w-4xl space-y-14">
-          {images.map((src) => (
-            <FadeUp key={src}>
-              <AssetView src={src} alt="" className="block h-auto w-full bg-[#f7f7f7]" />
-            </FadeUp>
-          ))}
-        </div>
-      ) : null}
-          </>
-        }
-      >
-        <Link href="/news" className={hero ? "text-hit text-hit-on-dark text-[11px] tracking-[0.18em]" : "text-hit text-[11px] tracking-[0.18em]"}>
-          {t.pages.backToNews}
-        </Link>
-        <div className={hero ? "mt-8 flex items-center gap-3 text-[12px] tracking-[0.14em] text-white/75" : "mt-8 flex items-center gap-3 text-[12px] tracking-[0.14em] text-[#8a8a8a]"}>
-          <span>{post.date}</span>
-          <span className={hero ? "border border-white/50 px-2 py-1 text-white" : "bg-[#f7f7f7] px-2 py-1 text-[#111111]"}>{t.categories[post.category]}</span>
-        </div>
-        <h1 className="mt-4 max-w-4xl text-4xl font-semibold leading-tight tracking-tight sm:text-6xl">{post.title}</h1>
-        {tags.length > 0 ? (
-          <p className={hero ? "mt-5 text-sm tracking-wide text-white/70" : "mt-5 text-sm tracking-wide text-[#8a8a8a]"}>{tags.map((tag) => `#${tag}`).join("  ")}</p>
+    <article className="py-8 sm:py-10">
+      <Link href="/news" className="btn-secondary w-fit">
+        {t.pages.backToNews}
+      </Link>
+      <div className="mt-6 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h1 className="text-3xl font-medium tracking-tight">{post.title}</h1>
+        <p className="text-sm text-[#6e6e73]">{t.categories[post.category]}</p>
+      </div>
+      <p className="mt-2 text-sm text-[#6e6e73]">{post.date}</p>
+      {post.summary ? <p className="mt-3 max-w-xl text-sm leading-6 text-[#6e6e73]">{post.summary}</p> : null}
+      {tags.length > 0 ? <p className="mt-3 text-sm text-[#6e6e73]">{tags.map((tag) => `#${tag}`).join("  ")}</p> : null}
+      <div className="mt-8 space-y-4">
+        {post.image ? (
+          <div className="overflow-hidden rounded-[22px] bg-[#f5f5f7] p-3">
+            <AssetView src={post.image} alt={post.title} className="detail-photo block h-auto w-full" />
+          </div>
         ) : null}
-        {post.summary ? <p className={hero ? "mt-6 max-w-2xl text-sm leading-7 text-white/85" : "mt-6 max-w-2xl text-sm leading-7 text-[#6d6d6d]"}>{post.summary}</p> : null}
-      </HeroBackdrop>
+        {paragraphs.length > 0 ? (
+          <div className="space-y-4 rounded-[22px] bg-[#f5f5f7] p-5 text-sm leading-7">
+            {paragraphs.map((paragraph) => (
+              <p key={paragraph}>{paragraph}</p>
+            ))}
+          </div>
+        ) : null}
+        {facts.length > 0 || (post.link?.label && post.link.href) ? (
+          <div className="rounded-[22px] bg-[#f5f5f7] p-5">
+            {facts.length > 0 ? (
+              <dl className="text-sm">
+                {facts.map((item, index) => (
+                  <div
+                    key={item.id}
+                    className={`grid gap-1 py-3 sm:grid-cols-[7rem_1fr] sm:gap-6 ${index === 0 ? "" : "border-t border-[#e5e5ea]"}`}
+                  >
+                    <dt className="text-[#6e6e73]">{item.label}</dt>
+                    <dd className="whitespace-pre-line leading-6">{item.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : null}
+            <NewsCta link={post.link} className={facts.length > 0 ? "mt-4" : ""} />
+          </div>
+        ) : null}
+        {images.map((src) => (
+          <div key={src} className="overflow-hidden rounded-[22px] bg-[#f5f5f7] p-3">
+            <AssetView src={src} alt="" className="detail-photo block h-auto w-full" />
+          </div>
+        ))}
+      </div>
     </article>
   );
 }

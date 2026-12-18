@@ -63,6 +63,11 @@ export type Copy = {
     boardText: string;
     toBoard: string;
     viewAll: string;
+    learnMore: string;
+    overviewTournaments: string;
+    overviewNews: string;
+    overviewVenues: string;
+    overviewBoard: string;
   };
   pages: {
     tournamentsEyebrow: string;
@@ -88,6 +93,7 @@ export type Copy = {
     pastTournaments: string;
     pastCount: string;
     noPastTournaments: string;
+    pastSketchNote: string;
   };
   labels: {
     schedule: string;
@@ -125,7 +131,6 @@ export type Copy = {
   };
   form: {
     title: string;
-    hint: string;
     name: string;
     englishName: string;
     englishNamePlaceholder: string;
@@ -143,7 +148,11 @@ export type Copy = {
     saved: string;
     savedBody: string;
     savedLink: string;
+    sheetLocal: string;
+    sheetSent: string;
+    sheetFailed: string;
     pin: string;
+    pinHint: string;
     pinPlaceholder: string;
     card: string;
     cardPlaceholder: string;
@@ -195,6 +204,7 @@ export type Copy = {
     videoTitle: string;
     soopTitle: string;
     live: string;
+    liveNow: string;
     uploaded: string;
     normal: string;
     emptyVideo: string;
@@ -212,6 +222,8 @@ export type Copy = {
     play: string;
     pause: string;
     seek: string;
+    skipBack: string;
+    skipForward: string;
     soundOn: string;
     soundOff: string;
     volume: string;
@@ -257,6 +269,11 @@ export type Copy = {
     title: string;
     empty: string;
     eyebrow: string;
+    save: string;
+    winners: string;
+    place1: string;
+    place2: string;
+    place3: string;
   };
   board: {
     write: string;
@@ -269,6 +286,7 @@ export type Copy = {
     submit: string;
     fresh: string;
     popular: string;
+    count: string;
     all: string;
     chat: string;
     review: string;

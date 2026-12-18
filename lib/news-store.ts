@@ -50,6 +50,13 @@ export function addCustomNews(input: {
   return post;
 }
 
+/** 저장을 누른 뒤에만 소식 목록에 올립니다. 같은 아이디가 있으면 그 글을 고칩니다. */
+export function upsertCustomNews(post: NewsPost) {
+  const current = loadCustomNews();
+  const exists = current.some((item) => item.id === post.id);
+  return commit(exists ? current.map((item) => (item.id === post.id ? { ...post, id: post.id } : item)) : [post, ...current]);
+}
+
 export function updateCustomNews(id: string, patch: Partial<NewsPost>) {
   return commit(loadCustomNews().map((post) => (post.id === id ? { ...post, ...patch, id: post.id } : post)));
 }

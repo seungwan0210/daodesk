@@ -5,6 +5,7 @@ import { AssetView } from "@/components/AssetView";
 import { ImageField } from "@/components/ImageField";
 import { createId } from "@/lib/runtime";
 import { inputClass, primaryButtonClass } from "@/components/formStyles";
+import { boardPosts } from "@/data/board";
 import {
   COMMUNITY_EVENT,
   boardCategories,
@@ -15,12 +16,11 @@ import {
   type BoardCategory,
   type CommunityPost,
 } from "@/lib/community";
-import { deleteAsset, forgetAssets } from "@/lib/media-store";
+import { deleteAsset } from "@/lib/media-store";
 import {
   createDefaultSettings,
   loadSiteSettings,
   saveSiteSettings,
-  type CommunityGate,
   type ExternalLink,
   type LinkIcon,
 } from "@/lib/site-settings";
@@ -28,7 +28,6 @@ import {
 const icons: LinkIcon[] = ["soop", "youtube", "instagram", "link"];
 const panes = [
   ["posts", "글"],
-  ["home", "홈 블록"],
   ["links", "외부 링크"],
 ] as const;
 
@@ -37,18 +36,17 @@ type Pane = (typeof panes)[number][0];
 export function CommunityStudio() {
   const [posts, setPosts] = useState<CommunityPost[]>([]);
   const [links, setLinks] = useState<ExternalLink[]>(createDefaultSettings().links);
-  const [gate, setGate] = useState<CommunityGate>(createDefaultSettings().communityGate);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [pane, setPane] = useState<Pane>("posts");
   const [editing, setEditing] = useState<CommunityPost | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
 
   useEffect(() => {
     const syncPosts = () => setPosts(loadCommunity());
     syncPosts();
     const settings = loadSiteSettings();
     setLinks(settings.links);
-    setGate(settings.communityGate);
     window.addEventListener(COMMUNITY_EVENT, syncPosts);
     window.addEventListener("storage", syncPosts);
     return () => {
@@ -71,31 +69,6 @@ export function CommunityStudio() {
     setLinks(loadSiteSettings().links);
     setError("");
     setMessage("외부 링크를 저장했습니다.");
-  }
-
-  function saveGate() {
-    const href = gate.href.trim();
-    const valid = /^\/(?!\/)/.test(href) || /^https?:\/\//i.test(href);
-    if (!gate.label.trim() || !gate.title.trim() || !valid) {
-      setError("라벨, 제목, 그리고 /로 시작하는 경로나 http 주소가 필요합니다.");
-      setMessage("");
-      return;
-    }
-    const images = gate.images.map((item) => item.trim()).filter(Boolean).slice(0, 4);
-    const previous = loadSiteSettings().communityGate.images;
-    void forgetAssets(previous.filter((src) => src.startsWith("asset:") && !images.includes(src)));
-    saveSiteSettings({
-      communityGate: { label: gate.label.trim(), title: gate.title.trim(), href, images },
-    });
-    setGate(loadSiteSettings().communityGate);
-    setError("");
-    setMessage("홈 커뮤니티 블록을 저장했습니다.");
-  }
-
-  async function removeGateImage(index: number) {
-    const src = gate.images[index];
-    if (src?.startsWith("asset:")) await deleteAsset(src);
-    setGate({ ...gate, images: gate.images.filter((_, item) => item !== index) });
   }
 
   function choose(next: Pane) {
@@ -202,71 +175,43 @@ export function CommunityStudio() {
             <PostPreview post={editing} />
           </div>
         ) : (
-          <ul className="mt-6 border-t border-[#eaeaea]">
-            {posts.length === 0 ? <li className="py-4 text-sm text-[#8a8a8a]">등록된 글이 없습니다.</li> : null}
-            {posts.map((post, index) => (
+          <>
+          <p className="mt-6 text-sm text-[#8a8a8a]">방문자 화면 전체 {boardPosts.length + posts.length}. 번호는 첫 글이 1이고, 새 글은 다음 번호입니다.</p>
+          <ul className="mt-4 border-t border-[#eaeaea]">
+            {posts.length === 0 ? <li className="py-4 text-sm text-[#8a8a8a]">이 브라우저에서 쓴 글이 없습니다.</li> : null}
+            {posts.map((post) => (
               <li key={post.id} className="flex flex-wrap items-center gap-3 border-b border-[#eaeaea] py-4 text-sm">
-                <span className="w-8 tabular-nums text-[#8a8a8a]">{String(index + 1).padStart(2, "0")}</span>
+                <span className="w-8 tabular-nums text-[#8a8a8a]">{postNumber(posts, post.id)}.</span>
                 <span className="border border-[#111111] px-1.5 py-0.5 text-[11px]">{post.category ?? "잡담"}</span>
-                <button type="button" className="min-w-0 flex-1 text-left font-medium hover:underline" onClick={() => setEditing(post)}>
+                <button type="button" className="min-w-0 flex-1 truncate text-left font-medium hover:underline" onClick={() => setEditing(post)}>
                   {post.title}
                 </button>
-                <span className="text-xs text-[#8a8a8a]">{post.author}</span>
+                <span className="max-w-24 truncate text-xs text-[#8a8a8a]">{post.author}</span>
                 <button type="button" className="border border-[#111111] px-2.5 py-1.5 text-[11px] tracking-[0.08em]" onClick={() => setEditing(post)}>
                   수정
                 </button>
+                {pendingDelete === post.id ? (
+                  <button
+                    type="button"
+                    className="bg-[#111111] px-2.5 py-1.5 text-[11px] tracking-[0.08em] text-white"
+                    onClick={() => {
+                      deleteCommunityPost(post.id);
+                      setPendingDelete(null);
+                      setMessage("삭제했습니다.");
+                    }}
+                  >
+                    정말 삭제
+                  </button>
+                ) : (
+                  <button type="button" className="border border-[#111111] px-2.5 py-1.5 text-[11px] tracking-[0.08em]" onClick={() => setPendingDelete(post.id)}>
+                    삭제
+                  </button>
+                )}
               </li>
             ))}
           </ul>
+          </>
         )
-      ) : null}
-
-      {pane === "home" ? (
-        <div className="mt-6 lg:grid lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:items-start lg:gap-8">
-          <section>
-            <label className="block text-sm">
-              라벨
-              <input value={gate.label} onChange={(event) => setGate({ ...gate, label: event.target.value })} className={inputClass} />
-            </label>
-            <label className="mt-4 block text-sm">
-              제목
-              <input value={gate.title} onChange={(event) => setGate({ ...gate, title: event.target.value })} className={inputClass} />
-            </label>
-            <label className="mt-4 block text-sm">
-              이동 경로
-              <input value={gate.href} onChange={(event) => setGate({ ...gate, href: event.target.value })} placeholder="/board" className={inputClass} />
-            </label>
-            <p className="mt-4 text-xs leading-5 text-[#8a8a8a]">홈 오른쪽 사진 네 칸. 권장 1200×900px, 가로 4:3. 비율이 달라도 칸 안에 전체가 보입니다.</p>
-            <div className="mt-6 space-y-6">
-              {gate.images.map((src, index) => (
-                <div key={index} className="border-t border-[#eaeaea] pt-4">
-                  <ImageField
-                    label={`오른쪽 이미지 ${index + 1}`}
-                    value={src}
-                    onChange={(value) =>
-                      setGate((current) => ({
-                        ...current,
-                        images: current.images.map((item, itemIndex) => (itemIndex === index ? value : item)),
-                      }))
-                    }
-                  />
-                  <button type="button" className="mt-3 text-xs underline" onClick={() => removeGateImage(index)}>
-                    칸 삭제
-                  </button>
-                </div>
-              ))}
-            </div>
-            {gate.images.length < 4 ? (
-              <button type="button" className="mt-4 text-xs tracking-[0.14em] underline" onClick={() => setGate({ ...gate, images: [...gate.images, ""] })}>
-                이미지 추가
-              </button>
-            ) : null}
-            <button type="button" className={`mt-6 ${primaryButtonClass}`} onClick={saveGate}>
-              블록 저장
-            </button>
-          </section>
-          <GatePreview gate={gate} />
-        </div>
       ) : null}
 
       {pane === "links" ? (
@@ -324,6 +269,7 @@ export function CommunityStudio() {
                     label="아이콘 사진"
                     value={link.iconImage ?? ""}
                     onChange={(iconImage) => setLinks(links.map((item) => (item.id === link.id ? { ...item, iconImage } : item)))}
+                    hint="권장 64×64px, 정사각형 1:1. 헤더에서는 약 32×32로 보이고 잘리지 않습니다."
                   />
                   <label className="mt-3 flex items-center gap-2 text-sm">
                     <input
@@ -357,6 +303,21 @@ export function CommunityStudio() {
   );
 }
 
+function postNumber(posts: CommunityPost[], id: string) {
+  const items = [
+    ...boardPosts.map((post) => ({ id: post.id, time: sampleTime(post.date) })),
+    ...posts.map((post) => ({ id: post.id, time: Date.parse(post.createdAt) || 0 })),
+  ].sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
+  const found = items.findIndex((item) => item.id === id);
+  return found < 0 ? items.length + 1 : found + 1;
+}
+
+function sampleTime(date: string) {
+  const matched = date.match(/(\d{4})\.\s*(\d{1,2})\.\s*(\d{1,2})/);
+  if (!matched) return 0;
+  return new Date(Number(matched[1]), Number(matched[2]) - 1, Number(matched[3])).getTime();
+}
+
 function PostPreview({ post }: { post: CommunityPost }) {
   return (
     <aside className="border border-[#eaeaea] bg-[#f7f7f7] lg:sticky lg:top-[12.25rem]">
@@ -370,32 +331,6 @@ function PostPreview({ post }: { post: CommunityPost }) {
         <p className="mt-1 text-xs text-[#8a8a8a]">{post.author || "작성자"}</p>
         <p className="mt-2 truncate text-sm text-[#6d6d6d]">{post.body.replace(/\s+/g, " ").trim() || "본문"}</p>
         <p className="mt-3 text-xs tracking-[0.12em] underline">본문 보기</p>
-      </article>
-    </aside>
-  );
-}
-
-function GatePreview({ gate }: { gate: CommunityGate }) {
-  const tiles = [...gate.images, "", "", "", ""].slice(0, 4);
-  return (
-    <aside className="border border-[#eaeaea] bg-[#f7f7f7] lg:sticky lg:top-[12.25rem]">
-      <div className="border-b border-[#eaeaea] bg-white px-4 py-3">
-        <p className="text-sm font-medium">홈 블록 미리보기</p>
-        <p className="mt-1 text-[11px] leading-5 text-[#8a8a8a]">홈 화면 커뮤니티 칸입니다. 저장 전에도 바로 반영됩니다.</p>
-      </div>
-      <article className="bg-white p-4">
-        <p className="text-[11px] tracking-[0.16em] text-[#8a8a8a]">{gate.label || "라벨"}</p>
-        <h2 className="mt-2 text-2xl font-medium leading-tight">{gate.title || "제목"}</h2>
-        <p className="mt-3 inline-block border border-[#111111] px-3 py-2 text-xs">커뮤니티로</p>
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          {tiles.map((src, index) =>
-            src ? (
-              <AssetView key={`${src}-${index}`} src={src} alt="" className="aspect-[4/3] w-full bg-[#f7f7f7] object-contain" />
-            ) : (
-              <div key={index} className="aspect-[4/3] bg-[#f7f7f7]" />
-            ),
-          )}
-        </div>
       </article>
     </aside>
   );

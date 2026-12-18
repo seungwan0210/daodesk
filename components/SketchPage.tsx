@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { backdropImage, HeroBackdrop } from "@/components/HeroBackdrop";
+import { PodiumBoard } from "@/components/PodiumBoard";
 import { SketchGallery } from "@/components/SketchGallery";
 import { useLocale } from "@/components/useLocale";
 import { useNow } from "@/components/useNow";
@@ -27,16 +27,17 @@ export function SketchPage({ id, source }: { id: string; source: { id: string } 
     );
   }
 
-  const scene = backdropImage(tournament.backgroundImage, tournament.coverImage);
-  if (!scene) return <SketchGallery tournament={tournament} />;
-
   return (
-    <HeroBackdrop src={scene} after={<SketchGallery tournament={tournament} embedded />}>
-      <Link href="/tournaments" className="text-[11px] tracking-[0.18em] text-white/75 hover:text-white">
+    <div className="py-8 sm:py-12">
+      <Link href="/tournaments" className="btn-secondary w-fit">
         {t.pages.backToTournaments}
       </Link>
-      <p className="mt-8 text-[11px] tracking-[0.18em] text-white/70">{t.sketch.eyebrow}</p>
-      <h1 className="mt-3 max-w-4xl text-4xl font-medium tracking-tight sm:text-6xl">{tournament.title}</h1>
-    </HeroBackdrop>
+      <div className="mt-6 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h1 className="text-3xl font-medium tracking-tight">{tournament.title}</h1>
+        <p className="text-sm text-[#6e6e73]">{t.status[tournament.status]}</p>
+      </div>
+      <PodiumBoard tournament={tournament} />
+      <SketchGallery tournament={tournament} embedded />
+    </div>
   );
 }

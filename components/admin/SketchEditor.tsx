@@ -56,7 +56,7 @@ export function SketchEditor({ tournamentId }: { tournamentId: string }) {
     <div className="mt-8 border-t border-[#eaeaea] pt-6">
       <h3 className="text-sm font-medium">현장 스케치</h3>
       <p className="mt-2 text-xs leading-5 text-[#8a8a8a]">
-        여러 장을 한 번에 고르면 순서대로 줄여 저장합니다. 권장 가로 1600px, 세로는 자유. 사진을 지우거나 대회를 삭제하면 저장된 파일도 함께 지웁니다.
+        권장 가로 1600px, 세로는 자유. 스케치 칸은 4:3이고, 사진은 잘리지 않고 전체가 보입니다. 사진을 지우거나 대회를 삭제하면 저장된 파일도 함께 지웁니다.
       </p>
       <input
         type="file"

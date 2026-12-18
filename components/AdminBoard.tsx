@@ -5,6 +5,7 @@ import { CommunityStudio } from "@/components/admin/CommunityStudio";
 import { EntryDesk } from "@/components/admin/EntryDesk";
 import { MainStudio } from "@/components/admin/MainStudio";
 import { NewsStudio } from "@/components/admin/NewsStudio";
+import { OverviewStudio } from "@/components/admin/OverviewStudio";
 import { TournamentStudio, type AdminPanel } from "@/components/admin/TournamentStudio";
 import { VenueStudio } from "@/components/admin/VenueStudio";
 
@@ -13,8 +14,9 @@ const zones = [
   ["settle", "엔트리"],
   ["sketches", "스케치"],
   ["home", "홈·영상"],
+  ["overview", "오버뷰"],
   ["news", "소식"],
-  ["venue", "업장"],
+  ["venue", "매장 안내"],
   ["community", "커뮤니티"],
 ] as const;
 
@@ -69,12 +71,16 @@ export function AdminBoard() {
         </div>
       </div>
 
-      <div className="pt-8">
+      <p className="pt-6 text-xs leading-5 text-[#8a8a8a]">
+        대회, 소식, 업장, 영상, 로고는 이 브라우저의 localStorage와 IndexedDB에만 저장됩니다. 다른 기기나 다른 브라우저에는 자동으로 옮겨지지 않습니다. 엔트리도 이 브라우저에 먼저 남고, 시트 주소가 있으면 보내기를 시도합니다. 시트 응답은 화면에서 확인할 수 없습니다.
+      </p>
+      <div className="pt-6">
         {zone === "list" || zone === "sketches" ? (
           <TournamentStudio mode={zone === "sketches" ? "sketches" : "manage"} panel={panel} onPanel={setPanel} />
         ) : null}
         {zone === "settle" ? <EntryDesk /> : null}
         {zone === "home" ? <MainStudio /> : null}
+        {zone === "overview" ? <OverviewStudio /> : null}
         {zone === "news" ? <NewsStudio /> : null}
         {zone === "venue" ? <VenueStudio /> : null}
         {zone === "community" ? <CommunityStudio /> : null}

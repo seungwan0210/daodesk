@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { EntryDesk } from "@/components/admin/EntryDesk";
 import { RosterDesk } from "@/components/admin/RosterDesk";
+import { PodiumEditor } from "@/components/admin/PodiumEditor";
 import { SketchEditor } from "@/components/admin/SketchEditor";
 import { ImageField } from "@/components/ImageField";
 import { ghostButtonClass, inputClass, primaryButtonClass } from "@/components/formStyles";
@@ -12,10 +13,11 @@ import { useSiteSettings } from "@/components/useSiteSettings";
 import { divisionCapacityLine, divisionPaidCount, registrationStatus } from "@/lib/capacity";
 import { catalogTournaments } from "@/lib/catalog";
 import { createId } from "@/lib/runtime";
-import { removeEntriesForTournament } from "@/lib/entryService";
+import { removeEntriesForTournament, sheetResultText } from "@/lib/entryService";
 import { ENTRIES_EVENT, loadEntries } from "@/lib/entries";
 import { readImageFile } from "@/lib/image-data";
 import { deleteAsset, forgetAssets, putAsset } from "@/lib/media-store";
+import { deletePodiumForTournament, loadPodium } from "@/lib/podium";
 import { SKETCH_EVENT, deleteSketchesForTournament, loadSketches } from "@/lib/sketches";
 import { emptyPayment } from "@/lib/payment";
 import { deadlineFromInput, deadlineInputValue, formatDeadline } from "@/lib/tournament-status";
@@ -192,20 +194,28 @@ export function TournamentStudio({
     if (close) onPanel(null);
   }
 
-  function remove(id: string) {
+  async function remove(id: string) {
     const current = loadSiteSettings();
     const target =
       current.createdTournaments.find((item) => item.id === id) ?? list.find((item) => item.id === id);
     if (target) {
-      void forgetAssets([
-        target.coverImage,
-        target.backgroundImage,
-        target.detailImage,
-        ...(target.gallery ?? []),
-        ...deleteSketchesForTournament(id).map((photo) => photo.storageKey),
-      ]);
+      try {
+        await forgetAssets([
+          target.coverImage,
+          target.backgroundImage,
+          target.detailImage,
+          ...(target.gallery ?? []),
+          ...loadSketches(id).map((photo) => photo.storageKey),
+          ...loadPodium(id).map((slot) => slot.storageKey),
+        ]);
+      } catch {
+        setMessage("사진 파일을 지우지 못했습니다. 대회는 그대로 두었습니다.");
+        return;
+      }
+      deleteSketchesForTournament(id);
+      deletePodiumForTournament(id);
     }
-    removeEntriesForTournament(id);
+    const removed = await removeEntriesForTournament(id);
     deleteRoster(id);
     if (current.createdTournaments.some((item) => item.id === id)) {
       saveSiteSettings({
@@ -216,7 +226,7 @@ export function TournamentStudio({
     }
     setDraft(null);
     setPendingDelete(null);
-    setMessage("대회를 삭제했습니다.");
+    setMessage(`대회를 삭제했습니다. ${sheetResultText(removed.sheet)}`);
     onPanel(null);
   }
 
@@ -280,8 +290,9 @@ export function TournamentStudio({
       <div className="max-w-3xl">
         <FocusNav onBack={() => onPanel(null)} />
         <h2 className="mt-6 text-lg font-medium">{titleOf(panel.id)} 현장 스케치</h2>
-        <p className="mt-2 text-xs leading-5 text-[#8a8a8a]">이 대회의 사진만 올립니다. 올리거나 지우면 바로 저장됩니다.</p>
+        <p className="mt-2 text-xs leading-5 text-[#8a8a8a]">이 대회의 사진과 대회 결과만 올립니다. 올리거나 지우면 바로 저장됩니다.</p>
         <SketchEditor tournamentId={panel.id} />
+        <PodiumEditor tournamentId={panel.id} divisions={(list.find((item) => item.id === panel.id)?.divisions ?? []).filter((item) => item.label.trim())} />
         <div className="mt-10">
           <FocusNav onBack={() => onPanel(null)} />
         </div>
@@ -522,7 +533,7 @@ function TournamentForm({
         onSaveAndClose={onSaveAndClose}
       />
       <div className="mt-6 lg:grid lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:items-start lg:gap-8">
-      <div>
+      <div className="lg:pb-[calc(100dvh-14rem)]">
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="콘텐츠 언어">
         {contentLanguages.map((item) => (
           <button
@@ -612,15 +623,7 @@ function TournamentForm({
             label={<>대표 사진 <PlaceBadge spot="cover" /></>}
             value={tournament.coverImage ?? ""}
             onChange={(coverImage) => patch({ coverImage })}
-            hint="목록에 보이는 세로 사진입니다. 홈과 대회 목록 카드에 이 사진을 씁니다. 권장 1200×1600px, 세로 3:4."
-          />
-        </div>
-        <div id="editor-spot-background" data-spot="background" className="scroll-mt-40">
-          <ImageField
-            label={<>배경 이미지 (선택) <PlaceBadge spot="background" /></>}
-            value={tournament.backgroundImage ?? ""}
-            onChange={(backgroundImage) => patch({ backgroundImage })}
-            hint="대회 상세 페이지에만 깔리는 가로 사진입니다. 페이지 맨 위와 본문 뒤에 보입니다. 비워 두면 대표 사진을 대신 쓰고, 대표 사진도 없으면 흰 배경입니다. 권장 1920×1080px, 가로 16:9."
+            hint="목록 카드용. 권장 1200×1600px, 세로 3:4. 카드에서는 상단 기준으로 잘라 고정 칸에 맞춥니다."
           />
         </div>
         <GalleryEditor images={tournament.gallery ?? []} onChange={(gallery) => patch({ gallery })} />
@@ -783,20 +786,22 @@ function TournamentForm({
         </div>
       </div>
       </div>
-      <div className="mt-8 lg:mt-0">
-        <p className="mb-3 text-[11px] tracking-[0.16em] text-[#8a8a8a]">
-          미리보기 · {contentLanguages.find((item) => item.id === contentLang)?.label}
-          {contentLang === "ko" ? "" : " · 빈 문구는 한국어"}
-        </p>
-        <TournamentPreview
-          tournament={contentLang === "ko" ? tournament : localizeTournament(tournament, contentLang)}
-          spot={spot}
-          view={previewView}
-          device={device}
-          onPick={pickSpot}
-          onView={setPreviewView}
-          onDevice={setDevice}
-        />
+      <div className="mt-8 lg:mt-0 lg:self-stretch">
+        <div className="lg:sticky lg:top-[12.25rem] lg:flex lg:max-h-[calc(100dvh-13.5rem)] lg:flex-col">
+          <p className="mb-3 shrink-0 text-[11px] tracking-[0.16em] text-[#8a8a8a]">
+            미리보기 · {contentLanguages.find((item) => item.id === contentLang)?.label}
+            {contentLang === "ko" ? "" : " · 빈 문구는 한국어"}
+          </p>
+          <TournamentPreview
+            tournament={contentLang === "ko" ? tournament : localizeTournament(tournament, contentLang)}
+            spot={spot}
+            view={previewView}
+            device={device}
+            onPick={pickSpot}
+            onView={setPreviewView}
+            onDevice={setDevice}
+          />
+        </div>
       </div>
       </div>
     </section>
@@ -1176,7 +1181,7 @@ function SheetLink() {
         <PlaceBadge spot="sheet" />
       </h3>
       <p className="mt-2 text-xs leading-5 text-[#8a8a8a]">
-        주소는 사이트 전체에서 하나입니다. 여기서 저장하면 엔트리 정산의 주소와 같아집니다. 4자리 비밀번호는 시트로 보내지 않습니다. 비워 두면 이 브라우저에만 저장됩니다.
+        주소는 사이트 전체에서 하나입니다. 여기서 저장하면 엔트리 정산의 주소와 같아집니다. 4자리 비밀번호는 시트로 보내지 않습니다. 접수는 이 브라우저에 먼저 저장되고, 주소가 있으면 보내기를 시도합니다. 시트 응답은 확인할 수 없습니다. 비워 두면 이 브라우저에만 저장됩니다.
       </p>
       <label className="mt-4 block text-sm">
         웹 앱 주소
@@ -1250,7 +1255,7 @@ function GalleryEditor({ images, onChange }: { images: string[]; onChange: (imag
         상세 사진
         <PlaceBadge spot="gallery" />
       </h3>
-      <p className="mt-2 text-xs leading-5 text-[#8a8a8a]">여러 장을 한 번에 고를 수 있습니다. 권장 가로 1600px, 세로는 자유. 긴 포스터도 잘리지 않습니다.</p>
+      <p className="mt-2 text-xs leading-5 text-[#8a8a8a]">본문 사진. 권장 가로 1600px, 세로는 자유. 상세 본문에서는 잘리지 않고 전체가 보입니다.</p>
       <input
         type="file"
         accept="image/*"
@@ -1279,8 +1284,9 @@ function GalleryEditor({ images, onChange }: { images: string[]; onChange: (imag
                 type="button"
                 className="underline"
                 onClick={() => {
-                  void deleteAsset(src);
-                  onChange(images.filter((_, item) => item !== index));
+                  void deleteAsset(src)
+                    .then(() => onChange(images.filter((_, item) => item !== index)))
+                    .catch(() => setError("사진을 지우지 못했습니다. 다시 시도해 주세요."));
                 }}
               >
                 삭제
@@ -1337,7 +1343,7 @@ function PublicFieldPicker({
   return (
     <fieldset className="mt-8">
       <legend className="text-sm">
-        엔트리 확인에 표시
+        참가 확인에 표시
         <PlaceBadge spot="public" />
       </legend>
       <div className="mt-3 space-y-2">

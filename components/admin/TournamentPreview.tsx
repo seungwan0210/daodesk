@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PhotoFrame } from "@/components/PhotoFrame";
+import { Placeholder } from "@/components/Placeholder";
 import { AssetView } from "@/components/AssetView";
-import { backdropImage } from "@/components/HeroBackdrop";
 import { useEntries } from "@/components/useEntries";
 import { useNow } from "@/components/useNow";
 import { divisionIsFull, divisionPaidCount, limitOf, registrationStatus } from "@/lib/capacity";
@@ -31,10 +31,9 @@ const places: Record<string, { badge: string; views: PreviewView[] }> = {
   place: { badge: "상세 정보", views: ["detail"] },
   fee: { badge: "상세 정보", views: ["detail"] },
   notice: { badge: "상세 안내", views: ["detail"] },
-  cover: { badge: "목록 카드", views: ["card", "detail"] },
-  background: { badge: "상세 배경", views: ["detail"] },
+  cover: { badge: "목록 카드", views: ["card"] },
   gallery: { badge: "본문 사진", views: ["detail"] },
-  public: { badge: "엔트리 확인", views: ["detail"] },
+  public: { badge: "참가 확인", views: ["detail"] },
   sheet: { badge: "관리자 전용", views: [] },
   bankName: { badge: "결제 안내 박스", views: ["detail", "done"] },
   accountNumber: { badge: "결제 안내 박스", views: ["detail", "done"] },
@@ -104,8 +103,8 @@ export function TournamentPreview({
   const quiet = spot === "sheet";
 
   return (
-    <aside className="border border-[#eaeaea] bg-[#f7f7f7] lg:sticky lg:top-[12.25rem] lg:max-h-[calc(100vh-13.5rem)] lg:overflow-hidden">
-      <div className="border-b border-[#eaeaea] bg-white px-4 py-3">
+    <aside className="border border-[#eaeaea] bg-[#f7f7f7] lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden">
+      <div className="shrink-0 border-b border-[#eaeaea] bg-white px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-medium">실시간 미리보기</p>
           <div className="flex gap-1" role="group" aria-label="미리보기 너비">
@@ -143,7 +142,7 @@ export function TournamentPreview({
         </div>
         <p className="mt-2 text-[11px] leading-5 text-[#8a8a8a]">입력칸을 누르면 위치가 표시됩니다. 미리보기를 누르면 그 입력칸으로 이동합니다.</p>
       </div>
-      <div ref={scroller} className="max-h-[70vh] overflow-y-auto p-4 lg:max-h-[calc(100vh-22rem)]">
+      <div ref={scroller} className="max-h-[70vh] overflow-y-auto p-4 lg:max-h-none lg:min-h-0 lg:flex-1">
         {quiet ? (
           <p className="mb-3 border border-[#eaeaea] bg-white px-3 py-2 text-xs leading-5">
             시트 주소는 방문자 화면에 나오지 않습니다. 신청 내용만 시트로 전달되고, 4자리 비밀번호는 포함되지 않습니다.
@@ -179,7 +178,7 @@ function CardView({ tournament, spot, onPick }: { tournament: Tournament; spot: 
     <div className="p-4">
       <p className="text-[10px] tracking-[0.16em] text-[#8a8a8a]">대회 페이지 슬라이드</p>
       <Hot spot="cover" mark="카드 사진" active={spot} onPick={onPick} className="mt-3">
-        <PhotoFrame src={tournament.coverImage} alt={tournament.title || "대회명"} />
+        <PhotoFrame src={tournament.coverImage} alt={tournament.title || "대회명"} focus="top" />
       </Hot>
       <Hot spot="status" mark="카드 상태" active={spot} onPick={onPick} className="mt-4">
         <p className="text-[11px] tracking-[0.18em]">{tournament.status}</p>
@@ -222,9 +221,6 @@ function DetailView({
 }) {
   const payment = tournament.payment ?? emptyPayment();
   const storedEntries = useEntries();
-  const scene = backdropImage(tournament.backgroundImage, tournament.coverImage);
-  const hero = Boolean(scene);
-  const heroSpot = tournament.backgroundImage?.trim() ? "background" : "cover";
   const photos = contentPhotos(tournament);
   const openPicked = picked.filter((id) => {
     const division = divisions.find((item) => item.id === id);
@@ -237,32 +233,23 @@ function DetailView({
 
   return (
     <div>
-      <p className="px-4 pt-4 text-[10px] tracking-[0.16em] text-[#8a8a8a]">대회 상세</p>
-      <div className={`relative mt-3 overflow-hidden ${hero ? "min-h-56 bg-[#111111] text-white" : "px-4"}`}>
-        {hero ? (
-          <>
-            <div className="absolute inset-0">
-              <Hot spot={heroSpot} mark={heroSpot === "background" ? "배경 이미지" : "대표 사진"} active={spot} onPick={onPick} className="h-full">
-                <AssetView src={scene} alt="" className="h-full w-full object-cover" />
-              </Hot>
-            </div>
-            <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(17,17,17,0.18)_0%,rgba(17,17,17,0.08)_42%,rgba(17,17,17,0.78)_100%)]" />
-          </>
-        ) : null}
-        <div className={`relative z-10 ${hero ? "flex min-h-56 flex-col justify-end p-4" : ""}`}>
+      <div className="px-4 pt-4">
+        <p className="text-[10px] tracking-[0.16em] text-[#8a8a8a]">대회 상세</p>
+        <p className="btn-secondary mt-4 w-fit">대회 목록</p>
+        <div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <Hot spot="title" mark="상세 제목" active={spot} onPick={onPick}>
+            <h2 className="text-xl font-medium tracking-tight">{tournament.title || <Empty>대회명</Empty>}</h2>
+          </Hot>
           <Hot spot="status" mark="상세 상태" active={spot} onPick={onPick}>
-            <p className={`text-[11px] tracking-[0.18em] ${hero ? "text-white/80" : ""}`}>{tournament.status}</p>
-          </Hot>
-          <Hot spot="title" mark="상세 제목" active={spot} onPick={onPick} className="mt-2">
-            <h2 className="text-2xl font-medium tracking-tight">{tournament.title || <Empty>대회명</Empty>}</h2>
-          </Hot>
-          <Hot spot="summary" mark="상세 설명" active={spot} onPick={onPick} className="mt-3">
-            <p className={`text-sm leading-6 ${hero ? "text-white/85" : "text-[#6d6d6d]"}`}>{tournament.summary || <Empty>한 줄 설명</Empty>}</p>
+            <p className="text-sm text-[#6e6e73]">{tournament.status}</p>
           </Hot>
         </div>
+        <Hot spot="summary" mark="상세 설명" active={spot} onPick={onPick} className="mt-2">
+          <p className="text-sm leading-6 text-[#6e6e73]">{tournament.summary || <Empty>한 줄 설명</Empty>}</p>
+        </Hot>
       </div>
-      <div className={stacked ? "p-4" : "grid grid-cols-[minmax(0,1fr)_220px] gap-4 p-4"}>
-      <div>
+      <div className={stacked ? "flex flex-col gap-4 p-4" : "grid grid-cols-[minmax(0,1fr)_220px] items-start gap-4 p-4"}>
+      <div className={stacked ? "order-2" : ""}>
         <dl className="space-y-2 text-sm">
           <Fact spot="date" mark="상세 일정" label="일정" value={tournament.dateLabel} active={spot} onPick={onPick} />
           <Fact spot="opens" mark="엔트리 시작" label="엔트리 시작" value={formatDeadline(tournament.entryOpensAt)} active={spot} onPick={onPick} />
@@ -274,22 +261,16 @@ function DetailView({
           <p className="text-sm leading-6">{tournament.notice || <Empty>안내 문구</Empty>}</p>
         </Hot>
         <div className="mt-4 space-y-3">
-          {photos.length === 0 && !hero ? (
-            <Hot spot="cover" mark="대표 사진" active={spot} onPick={onPick}>
-              <div className="flex aspect-[3/4] items-end bg-[#f7f7f7] p-4">
-                <p className="text-2xl font-medium">{tournament.title || "대회명"}</p>
-              </div>
-            </Hot>
-          ) : (
+          {photos.length === 0 ? null : (
             photos.map((src, index) => (
               <Hot key={`${src}-${index}`} spot="gallery" mark="본문 사진" active={spot} onPick={onPick}>
-                <AssetView src={src} alt="" className="block h-auto w-full bg-[#f7f7f7] object-contain" />
+                <AssetView src={src} alt="" className="detail-photo block h-auto w-full bg-[#f7f7f7]" />
               </Hot>
             ))
           )}
         </div>
       </div>
-      <div className={stacked ? "mt-6 border-t border-[#eaeaea] pt-4" : "border-l border-[#eaeaea] pl-4"}>
+      <div className={stacked ? "order-1 rounded-[22px] bg-[#f5f5f7] p-4" : "rounded-[22px] bg-[#f5f5f7] p-4"}>
         <p className="text-[10px] tracking-[0.16em] text-[#8a8a8a]">우측 신청 패널</p>
         <h3 className="mt-2 text-base font-medium">엔트리 신청</h3>
         {tournament.status === "마감" || tournament.status === "종료" || tournament.status === "예정" ? (
@@ -301,14 +282,13 @@ function DetailView({
                 : "모집 마감입니다. 새 신청은 받지 않습니다."}
           </p>
         ) : null}
-        <p className="mt-1 text-xs leading-5 text-[#8a8a8a]">이름, 영문명, 연락처, 이메일, 비밀번호 4자리, 카드번호는 공통입니다.</p>
         <div className="mt-3 space-y-2 text-xs text-[#b5b5b5]">
           <p className="border-b border-[#eaeaea] py-2">이름 · 예시</p>
           <p className="border-b border-[#eaeaea] py-2">영문명 · 예시</p>
           <p className="border-b border-[#eaeaea] py-2">연락처 · 예시</p>
           <p className="border-b border-[#eaeaea] py-2">이메일 · 예시</p>
-          <p className="border-b border-[#eaeaea] py-2">비밀번호 4자리 · 예시</p>
           <p className="border-b border-[#eaeaea] py-2">카드번호 · 예시</p>
+          <p className="border-b border-[#eaeaea] py-2">비밀번호 4자리 · 참가 확인할 때 사용합니다</p>
         </div>
         {tournament.extraFields.length === 0 ? (
           <p className="mt-3 text-xs text-[#8a8a8a]">추가 항목이 없습니다.</p>
@@ -380,8 +360,8 @@ function DetailView({
             <PayLine spot="paypalNote" mark="PayPal 안내" label="안내" value={payment.paypalNote} active={spot} onPick={onPick} />
           </PayBox>
         )}
-        <Hot spot="public" mark="엔트리 확인" active={spot} onPick={onPick} className="mt-4">
-          <p className="text-[10px] tracking-[0.14em] text-[#8a8a8a]">엔트리 확인에 보이는 항목</p>
+        <Hot spot="public" mark="참가 확인" active={spot} onPick={onPick} className="mt-4">
+          <p className="text-[10px] tracking-[0.14em] text-[#8a8a8a]">참가 확인에 보이는 항목</p>
           <p className="mt-2 text-xs leading-5">{publicLabels(tournament).join(" · ") || "이름 · 입금"}</p>
         </Hot>
       </div>
@@ -415,7 +395,7 @@ function DoneView({
       <p className="text-[10px] tracking-[0.16em] text-[#8a8a8a]">신청 저장 직후</p>
       <p className="mt-4 text-[11px] tracking-[0.18em]">엔트리가 접수되었습니다</p>
       <Hot spot="title" mark="완료 안내" active={spot} onPick={onPick} className="mt-3">
-        <h2 className="text-lg font-medium leading-snug">홍길동님, {title} 엔트리가 접수되었습니다. 엔트리 확인에서 접수와 입금 여부를 볼 수 있습니다.</h2>
+        <h2 className="text-lg font-medium leading-snug">홍길동님, {title} 엔트리가 접수되었습니다. 참가 확인에서 접수와 입금 여부를 볼 수 있습니다.</h2>
       </Hot>
       <p className="mt-2 text-[11px] text-[#8a8a8a]">이름은 미리보기 예시입니다. 비밀번호는 이 카드에 나오지 않습니다.</p>
       <MethodSwitch method={method} onMethod={onMethod} />

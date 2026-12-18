@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useAssetUrl } from "@/components/AssetView";
+import { Placeholder } from "@/components/Placeholder";
 import { resolveYouTubeThumb } from "@/lib/youtube-title";
 
 export function useVideoThumb(custom: string, pageUrl: string) {
@@ -39,7 +40,11 @@ export function VideoThumb({
 }) {
   const src = useVideoThumb(custom, pageUrl);
   if (!src) {
-    return <div className="aspect-video w-full bg-[#f7f7f7]" />;
+    return (
+      <div className="aspect-video w-full">
+        <Placeholder label={alt} />
+      </div>
+    );
   }
-  return <img src={src} alt={alt} className="aspect-video w-full bg-[#f7f7f7] object-contain" />;
+  return <img src={src} alt={alt} className="aspect-video w-full bg-[#f7f7f7] object-cover" />;
 }
