@@ -61,10 +61,10 @@ export type SheetResult = "local" | "attempted" | "failed";
 
 export function sheetResultText(result: SheetResult) {
   if (result === "attempted") {
-    return "이 브라우저에 저장했고, 시트 주소로 보내기를 시도했습니다. 시트 응답 내용은 확인할 수 없습니다.";
+    return "저장했고, 시트 주소로 보내기를 시도했습니다. 시트 응답 내용은 확인할 수 없습니다. 비밀번호는 시트에 보내지 않습니다.";
   }
-  if (result === "failed") return "이 브라우저에는 저장됐지만 시트 전송에 실패했습니다.";
-  return "이 브라우저에만 저장했습니다. 시트 주소가 없습니다.";
+  if (result === "failed") return "저장은 됐지만 시트 전송에 실패했습니다.";
+  return "저장했습니다. 시트 주소가 없습니다.";
 }
 
 export async function createEntry(input: NewEntry) {

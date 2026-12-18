@@ -1,3 +1,5 @@
+import { noteLocalWrite } from "@/lib/cloud-publish";
+
 const STORAGE_KEY = "darts-portal-notices";
 
 /** 대회 안내 문구가 바뀌면 신청 창이 이 이벤트로 다시 읽습니다. */
@@ -45,5 +47,6 @@ export function hasCustomNotice(tournamentId: string) {
 
 function commit(notices: Record<string, string>) {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(notices));
+  noteLocalWrite(STORAGE_KEY);
   window.dispatchEvent(new Event(NOTICES_EVENT));
 }

@@ -1,65 +1,168 @@
-import { deleteRemoteAsset } from "@/lib/remote-media";
+import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
+import { noteLocalWrite } from "@/lib/cloud-publish";
+import { getFirebase } from "@/lib/firebase";
+import { deleteRemoteAsset, remoteObjectName } from "@/lib/remote-media";
 import { createId } from "@/lib/runtime";
 
 const DB_NAME = "darts-portal-media";
 const STORE = "files";
 const DB_VERSION = 2;
 const KEY = "main-video";
+const VIDEO_URLS = "darts-portal-video-urls";
 
-/** 영상 파일은 용량 때문에 localStorage 대신 이 브라우저의 IndexedDB에 둡니다. */
+/** 영상 파일은 용량 때문에 주소가 없으면 이 브라우저의 IndexedDB에 둡니다. */
 
 export function videoStoreKey(slotId = "main") {
   return slotId === "main" ? KEY : `sub-video:${slotId}`;
 }
 
-export function saveVideoFile(file: Blob, slotId = "main") {
-  return saveBlob(videoStoreKey(slotId), file);
+export async function saveVideoFile(file: Blob, slotId = "main") {
+  const firebase = getFirebase();
+  if (!firebase) return saveBlob(videoStoreKey(slotId), file);
+  const remoteId = `video-${slotId}`;
+  const objectRef = ref(firebase.storage, remoteObjectName(remoteId));
+  await uploadBytes(objectRef, file, { contentType: file.type || "video/mp4" });
+  const url = await getDownloadURL(objectRef);
+  const urls = readVideoUrls();
+  urls[slotId] = url;
+  window.localStorage.setItem(VIDEO_URLS, JSON.stringify(urls));
+  noteLocalWrite(VIDEO_URLS);
+  return url;
 }
 
-export function loadVideoFile(slotId = "main"): Promise<Blob | null> {
+export async function loadVideoFile(slotId = "main"): Promise<Blob | null> {
+  const remote = readVideoUrls()[slotId];
+  if (remote) {
+    try {
+      const response = await fetch(remote);
+      if (response.ok) return await response.blob();
+    } catch {
+      /* 주소를 열 수 없으면 이 브라우저 파일을 봅니다. */
+    }
+  }
   return loadBlob(videoStoreKey(slotId));
 }
 
 export async function clearVideoFile(slotId = "main") {
-  await deleteRemoteAsset(`video-${slotId}`);
+  const remoteId = `video-${slotId}`;
+  const urls = readVideoUrls();
+  const url = urls[slotId] ?? "";
+  if (!url || mediaUseCount(url) <= 1) await deleteRemoteAsset(remoteId);
+  delete urls[slotId];
+  window.localStorage.setItem(VIDEO_URLS, JSON.stringify(urls));
+  noteLocalWrite(VIDEO_URLS);
   return deleteBlob(videoStoreKey(slotId));
 }
 
-/** 이미지·영상 파일을 키로 저장합니다. 화면 데이터에는 asset:키 만 남깁니다. */
 export function saveBlob(key: string, file: Blob) {
   return withStore("readwrite", (store) => store.put(file, key));
 }
 
 export function loadBlob(key: string): Promise<Blob | null> {
-  return withStore("readonly", (store) => store.get(key)).then((value) => {
-    return value instanceof Blob ? value : null;
-  });
+  return withStore("readonly", (store) => store.get(key)).then((value) => (value instanceof Blob ? value : null));
 }
 
 export function deleteBlob(key: string) {
   return withStore("readwrite", (store) => store.delete(key));
 }
 
+export function listBlobKeys(): Promise<string[]> {
+  return withStore("readonly", (store) => store.getAllKeys()).then((keys) => keys.map((key) => String(key)));
+}
+
+/** 이미지·영상 파일을 올립니다. Storage가 있으면 다운로드 주소를, 없으면 asset:키 를 돌려줍니다. */
 export async function putAsset(file: Blob) {
   const id = createId();
-  await saveBlob(id, file);
-  return `asset:${id}`;
+  const firebase = getFirebase();
+  if (!firebase) {
+    await saveBlob(id, file);
+    return `asset:${id}`;
+  }
+  const objectRef = ref(firebase.storage, remoteObjectName(id));
+  await uploadBytes(objectRef, file, { contentType: file.type || "application/octet-stream" });
+  return getDownloadURL(objectRef);
 }
 
-export async function deleteAsset(ref: string) {
-  if (!ref.startsWith("asset:")) return;
-  const id = ref.slice("asset:".length);
-  await deleteRemoteAsset(id);
-  await deleteBlob(id);
+/** 같은 주소를 쓰는 다른 항목이 있으면 Storage 파일은 남깁니다. */
+export async function deleteAsset(token: string) {
+  if (!isManagedMedia(token)) return;
+  if (mediaUseCount(token) > 1) return;
+  if (token.startsWith("asset:")) {
+    const id = token.slice("asset:".length);
+    await deleteRemoteAsset(id);
+    await deleteBlob(id);
+    return;
+  }
+  const firebase = getFirebase();
+  if (!firebase) return;
+  const path = storagePathFromUrl(token);
+  if (!path) return;
+  await deleteRemoteAsset(path.replace(/^media\//, ""));
 }
 
-export function loadAsset(ref: string) {
-  if (!ref.startsWith("asset:")) return Promise.resolve(null);
-  return loadBlob(ref.slice("asset:".length));
+export function loadAsset(token: string) {
+  if (!token.startsWith("asset:")) return Promise.resolve(null);
+  return loadBlob(token.slice("asset:".length));
 }
 
 export function forgetAssets(refs: Array<string | undefined>) {
-  return Promise.all(refs.map((ref) => (ref ? deleteAsset(ref) : Promise.resolve())));
+  return Promise.all(refs.map((token) => (token ? deleteAsset(token) : Promise.resolve())));
+}
+
+export function isManagedMedia(token: string) {
+  return token.startsWith("asset:") || token.includes("firebasestorage.googleapis.com") || token.includes(".firebasestorage.app");
+}
+
+/** 이 브라우저에 거울로 남아 있는 저장본에서 같은 파일 주소를 몇 항목이 쓰는지 셉니다. */
+export function mediaUseCount(token: string) {
+  if (typeof window === "undefined" || !token) return 0;
+  let count = 0;
+  for (let index = 0; index < window.localStorage.length; index += 1) {
+    const key = window.localStorage.key(index);
+    if (!key?.startsWith("darts-portal-") || key === "darts-portal-locale") continue;
+    try {
+      count += countOwners(JSON.parse(window.localStorage.getItem(key) ?? "null"), token);
+    } catch {
+      const raw = window.localStorage.getItem(key) ?? "";
+      if (raw.includes(token)) count += 1;
+    }
+  }
+  return count;
+}
+
+function countOwners(value: unknown, token: string): number {
+  if (typeof value === "string") return value.includes(token) ? 1 : 0;
+  if (Array.isArray(value)) return value.reduce<number>((sum, item) => sum + countOwners(item, token), 0);
+  if (!value || typeof value !== "object") return 0;
+  const record = value as Record<string, unknown>;
+  const own = Object.values(record).some((item) => typeof item === "string" && item.includes(token));
+  const nested = Object.values(record)
+    .filter((item) => item && typeof item === "object")
+    .reduce<number>((sum, item) => sum + countOwners(item, token), 0);
+  return (own ? 1 : 0) + nested;
+}
+
+function storagePathFromUrl(url: string) {
+  try {
+    const parsed = new URL(url);
+    const marker = "/o/";
+    const start = parsed.pathname.indexOf(marker);
+    if (start < 0) return "";
+    return decodeURIComponent(parsed.pathname.slice(start + marker.length));
+  } catch {
+    return "";
+  }
+}
+
+function readVideoUrls(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(VIDEO_URLS) ?? "");
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return Object.fromEntries(Object.entries(parsed).filter((entry) => typeof entry[1] === "string"));
+  } catch {
+    return {};
+  }
 }
 
 function withStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>) {

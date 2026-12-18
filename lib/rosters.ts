@@ -1,3 +1,4 @@
+import { noteLocalWrite } from "@/lib/cloud-publish";
 import { createId } from "@/lib/runtime";
 import type { Entry } from "@/types";
 
@@ -194,6 +195,7 @@ function rosterKey(division: string, name: string) {
 
 function commit(rosters: TournamentRoster[]) {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(rosters));
+  noteLocalWrite(STORAGE_KEY);
   window.dispatchEvent(new Event(ROSTER_EVENT));
 }
 

@@ -1,3 +1,5 @@
+import { noteLocalWrite } from "@/lib/cloud-publish";
+
 export const SKETCH_EVENT = "darts-portal-sketches";
 
 const STORAGE_KEY = "darts-portal-sketches";
@@ -35,6 +37,7 @@ export function deleteSketchesForTournament(tournamentId: string) {
 
 function commit(photos: SketchPhoto[]) {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(photos));
+  noteLocalWrite(STORAGE_KEY);
   window.dispatchEvent(new Event(SKETCH_EVENT));
   return photos;
 }

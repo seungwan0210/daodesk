@@ -1,3 +1,4 @@
+import { noteLocalWrite } from "@/lib/cloud-publish";
 import { readEntryPayment } from "@/lib/payment";
 import { createId } from "@/lib/runtime";
 import type { Entry, NewEntry } from "@/types";
@@ -9,8 +10,7 @@ export const ENTRIES_EVENT = "darts-portal-entries";
 
 /**
  * 접수 내역 저장소.
- * 지금은 브라우저 localStorage만 사용합니다.
- * 나중에 서버나 DB로 바꿀 때는 이 파일의 함수만 교체하면 됩니다.
+ * 화면은 이 브라우저 거울을 읽고, Firebase가 있으면 Firestore entries 로 맞춥니다.
  */
 
 export function loadEntries(): Entry[] {
@@ -94,6 +94,7 @@ export function clearEntries(): Entry[] {
 
 function commit(entries: Entry[]) {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+  noteLocalWrite(STORAGE_KEY);
   window.dispatchEvent(new Event(ENTRIES_EVENT));
   return entries;
 }

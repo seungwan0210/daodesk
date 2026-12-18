@@ -9,7 +9,7 @@ import { ExternalIcon } from "@/components/ExternalIcon";
 import { useLocale } from "@/components/useLocale";
 import { useSiteSettings } from "@/components/useSiteSettings";
 import { localeLabels, localeOrder } from "@/data/i18n";
-import { navItems } from "@/data/navigation";
+import { publicNavItems } from "@/data/navigation";
 
 export function SiteHeader() {
   const pathname = usePathname();
@@ -83,7 +83,7 @@ export function SiteHeader() {
 
   const menu = (className: string) => (
     <nav className={className} aria-label={t.header.menu}>
-      {navItems.map((item) => (
+      {publicNavItems.map((item) => (
         <Link
           key={item.href}
           href={item.href}

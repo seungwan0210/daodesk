@@ -6,7 +6,7 @@ export type NavItem = {
   isActive: (pathname: string) => boolean;
 };
 
-export const navItems: NavItem[] = [
+const navItems: NavItem[] = [
   { href: "/", key: "home", isActive: (pathname) => pathname === "/" },
   {
     href: "/tournaments",
@@ -19,3 +19,6 @@ export const navItems: NavItem[] = [
   { href: "/board", key: "board", isActive: (pathname) => pathname.startsWith("/board") },
   { href: "/admin", key: "admin", isActive: (pathname) => pathname.startsWith("/admin") },
 ];
+
+/** 상단 메뉴는 방문자용만 둡니다. 관리자는 주소 /admin 로 들어갑니다. */
+export const publicNavItems = navItems.filter((item) => item.key !== "admin");

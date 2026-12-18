@@ -1,3 +1,4 @@
+import { noteLocalWrite } from "@/lib/cloud-publish";
 import { createId, sha256Hex } from "@/lib/runtime";
 
 export const COMMUNITY_EVENT = "darts-portal-community";
@@ -124,6 +125,7 @@ export function toggleLike(id: string) {
     counts[id] = current + 1;
   }
   window.localStorage.setItem(COUNTS_KEY, JSON.stringify(counts));
+  noteLocalWrite(COUNTS_KEY);
   window.localStorage.setItem(VOTES_KEY, JSON.stringify([...voted]));
   window.dispatchEvent(new Event(COMMUNITY_EVENT));
   return { counts, voted: [...voted] };
@@ -152,6 +154,7 @@ export function addComment(input: { postId: string; author: string; body: string
     createdAt: new Date().toISOString(),
   };
   window.localStorage.setItem(COMMENTS_KEY, JSON.stringify([next, ...readComments()]));
+  noteLocalWrite(COMMENTS_KEY);
   window.dispatchEvent(new Event(COMMUNITY_EVENT));
   return next;
 }
@@ -169,6 +172,7 @@ function clearLike(id: string) {
   delete counts[id];
   const voted = loadVotedIds().filter((item) => item !== id);
   window.localStorage.setItem(COUNTS_KEY, JSON.stringify(counts));
+  noteLocalWrite(COUNTS_KEY);
   window.localStorage.setItem(VOTES_KEY, JSON.stringify(voted));
 }
 
@@ -177,6 +181,7 @@ function clearComments(postId: string) {
     COMMENTS_KEY,
     JSON.stringify(readComments().filter((item) => item.postId !== postId)),
   );
+  noteLocalWrite(COMMENTS_KEY);
 }
 
 function readComments(): CommunityComment[] {
@@ -228,6 +233,7 @@ function readList(key: string) {
 
 function commit(posts: CommunityPost[]) {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(posts));
+  noteLocalWrite(STORAGE_KEY);
   window.dispatchEvent(new Event(COMMUNITY_EVENT));
 }
 

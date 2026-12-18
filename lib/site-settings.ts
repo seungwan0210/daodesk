@@ -1,3 +1,4 @@
+import { noteLocalWrite } from "@/lib/cloud-publish";
 import { limitOf } from "@/lib/capacity";
 import { createId } from "@/lib/runtime";
 import { readTournamentI18n } from "@/lib/localize";
@@ -306,6 +307,7 @@ export function saveSiteSettings(patch: Partial<SiteSettings>) {
       patch.sheetWebhookUrl !== undefined ? sanitizeWebhook(patch.sheetWebhookUrl) : current.sheetWebhookUrl,
   };
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+  noteLocalWrite(STORAGE_KEY);
   window.dispatchEvent(new Event(SITE_SETTINGS_EVENT));
   return merged;
 }

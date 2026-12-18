@@ -1,4 +1,5 @@
 import { newsPosts } from "@/data/news";
+import { noteLocalWrite } from "@/lib/cloud-publish";
 import { createId } from "@/lib/runtime";
 import { formatDateLabel } from "@/lib/format";
 import type { NewsCategory, NewsFact, NewsLink, NewsPost } from "@/types";
@@ -67,6 +68,7 @@ export function deleteCustomNews(id: string): NewsPost[] {
 
 function commit(posts: NewsPost[]) {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(posts));
+  noteLocalWrite(STORAGE_KEY);
   window.dispatchEvent(new Event(NEWS_EVENT));
   return posts;
 }

@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { CloudBridge } from "@/components/CloudBridge";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import "./globals.css";
@@ -37,6 +38,7 @@ export default function RootLayout({
         />
       </head>
       <body className="flex min-h-full flex-col antialiased">
+        <CloudBridge />
         <SiteHeader />
         <main className="relative z-10 mx-auto w-full max-w-7xl flex-1 px-4 sm:px-8">
           {children}

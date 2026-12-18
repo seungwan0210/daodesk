@@ -1,3 +1,5 @@
+import { noteLocalWrite } from "@/lib/cloud-publish";
+
 export const PODIUM_EVENT = "darts-portal-podium";
 
 const STORAGE_KEY = "darts-portal-podium";
@@ -37,6 +39,7 @@ export function deletePodiumForTournament(tournamentId: string) {
 
 function commit(slots: PodiumSlot[]) {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(slots));
+  noteLocalWrite(STORAGE_KEY);
   window.dispatchEvent(new Event(PODIUM_EVENT));
   return slots;
 }

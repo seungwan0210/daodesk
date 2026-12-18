@@ -1,9 +1,9 @@
-import { AdminBoard } from "@/components/AdminBoard";
+import { AdminGate } from "@/components/AdminGate";
 
 export const metadata = {
   title: "관리자",
 };
 
 export default function AdminPage() {
-  return <AdminBoard />;
+  return <AdminGate />;
 }

@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { AssetView } from "@/components/AssetView";
 import { inputClass } from "@/components/formStyles";
 import { readImageFile } from "@/lib/image-data";
-import { deleteAsset, putAsset } from "@/lib/media-store";
+import { deleteAsset, isManagedMedia, putAsset } from "@/lib/media-store";
 
 export function ImageField({
   label,
@@ -20,10 +20,10 @@ export function ImageField({
   clearLabel?: string;
 }) {
   const [error, setError] = useState("");
-  const stored = value.startsWith("asset:") || value.startsWith("data:");
+  const stored = value.startsWith("asset:") || value.startsWith("data:") || isManagedMedia(value);
 
   async function commit(next: string) {
-    if (value.startsWith("asset:") && value !== next) await deleteAsset(value);
+    if (isManagedMedia(value) && value !== next) await deleteAsset(value);
     onChange(next);
   }
 

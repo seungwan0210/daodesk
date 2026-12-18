@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { CloudRecovery } from "@/components/admin/CloudRecovery";
+import { getAdminSession, signOutAdmin, subscribeAdminSession } from "@/lib/admin-access";
 import { CommunityStudio } from "@/components/admin/CommunityStudio";
 import { EntryDesk } from "@/components/admin/EntryDesk";
 import { MainStudio } from "@/components/admin/MainStudio";
@@ -25,7 +27,14 @@ type Zone = (typeof zones)[number][0];
 export function AdminBoard() {
   const [zone, setZone] = useState<Zone>("list");
   const [panel, setPanel] = useState<AdminPanel>(null);
+  const [signedIn, setSignedIn] = useState(false);
   const inDetail = panel !== null && (zone === "list" || zone === "sketches");
+
+  useEffect(() => {
+    const sync = () => setSignedIn(Boolean(getAdminSession().user));
+    sync();
+    return subscribeAdminSession(sync);
+  }, []);
 
   function chooseZone(next: Zone) {
     setZone(next);
@@ -68,11 +77,17 @@ export function AdminBoard() {
               ))}
             </div>
           )}
+          {signedIn ? (
+            <button type="button" className="ml-auto border border-[#111111] px-3 py-2 text-xs" onClick={() => void signOutAdmin()}>
+              로그아웃
+            </button>
+          ) : null}
         </div>
       </div>
 
-      <p className="pt-6 text-xs leading-5 text-[#8a8a8a]">
-        대회, 소식, 업장, 영상, 로고는 이 브라우저의 localStorage와 IndexedDB에만 저장됩니다. 다른 기기나 다른 브라우저에는 자동으로 옮겨지지 않습니다. 엔트리도 이 브라우저에 먼저 남고, 시트 주소가 있으면 보내기를 시도합니다. 시트 응답은 화면에서 확인할 수 없습니다.
+      <CloudRecovery />
+      <p className="pt-3 text-xs leading-5 text-[#8a8a8a]">
+        시트 주소가 있으면 엔트리 보내기를 시도합니다. 시트 응답은 화면에서 확인할 수 없고, 비밀번호는 시트에 들어가지 않습니다.
       </p>
       <div className="pt-6">
         {zone === "list" || zone === "sketches" ? (
