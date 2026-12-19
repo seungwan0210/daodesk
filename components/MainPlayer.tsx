@@ -473,7 +473,7 @@ function PlaybackBar({
   const held = useRef(1);
   if (!quiet && play.volume > 0) held.current = play.volume;
   return (
-    <div className={`flex items-center gap-3 bg-[#111111] px-3 py-2 text-[11px] text-white ${className}`}>
+    <div className={`flex items-center gap-1.5 bg-[#111111] px-2 py-2 text-[11px] text-white sm:gap-3 sm:px-3 ${className}`}>
       {showTransport ? (
         <button type="button" onClick={onToggle} className="inline-flex h-7 w-7 shrink-0 items-center justify-center" aria-label={play.paused ? t.player.play : t.player.pause}>
           {play.paused ? <PlayIcon /> : <PauseIcon />}
@@ -497,7 +497,7 @@ function PlaybackBar({
             value={quiet ? 0 : play.volume}
             onChange={(event) => onVolume(Number(event.target.value))}
             aria-label={t.player.volume}
-            className="h-1 w-16 shrink-0 accent-white"
+            className="hidden h-1 w-16 shrink-0 accent-white sm:block"
           />
         </>
       ) : null}
@@ -536,11 +536,11 @@ function Timeline({
   return (
     <>
       {allowSeek ? (
-        <button type="button" onClick={() => onSkip?.(-10)} className="shrink-0 px-1 text-[11px] tracking-wide" aria-label={t.player.skipBack}>
+        <button type="button" onClick={() => onSkip?.(-10)} className="hidden shrink-0 px-1 text-[11px] tracking-wide sm:inline" aria-label={t.player.skipBack}>
           -10
         </button>
       ) : null}
-      <span className="w-14 shrink-0 tabular-nums text-[#d0d0d0]">{clock(play.current)}</span>
+      <span className="shrink-0 whitespace-nowrap tabular-nums text-[#d0d0d0] sm:w-14">{clock(play.current)}</span>
       {allowSeek ? (
         <input
           type="range"
@@ -557,9 +557,9 @@ function Timeline({
           <span className="absolute inset-y-0 left-0 bg-white" style={{ width: `${progress}%` }} />
         </span>
       )}
-      <span className="w-14 shrink-0 text-right tabular-nums text-[#d0d0d0]">{clock(play.duration)}</span>
+      <span className="shrink-0 whitespace-nowrap text-right tabular-nums text-[#d0d0d0] sm:w-14">{clock(play.duration)}</span>
       {allowSeek ? (
-        <button type="button" onClick={() => onSkip?.(10)} className="shrink-0 px-1 text-[11px] tracking-wide" aria-label={t.player.skipForward}>
+        <button type="button" onClick={() => onSkip?.(10)} className="hidden shrink-0 px-1 text-[11px] tracking-wide sm:inline" aria-label={t.player.skipForward}>
           +10
         </button>
       ) : null}
